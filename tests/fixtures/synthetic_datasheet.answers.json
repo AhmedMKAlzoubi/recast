@@ -1,0 +1,334 @@
+{
+ "tables": [
+  {
+   "id": "pins",
+   "page": 2,
+   "header": [
+    "Pin",
+    "Name",
+    "Type",
+    "Description"
+   ],
+   "rows": [
+    [
+     "1",
+     "VDD",
+     "P",
+     "3.3 V supply"
+    ],
+    [
+     "2",
+     "GND",
+     "P",
+     "Ground"
+    ],
+    [
+     "3",
+     "XTAL1",
+     "I",
+     "Crystal input"
+    ],
+    [
+     "4",
+     "XTAL2",
+     "O",
+     "Crystal output"
+    ],
+    [
+     "5",
+     "NRST",
+     "I",
+     "Active-low reset"
+    ],
+    [
+     "6",
+     "SWDIO",
+     "I/O",
+     "Debug data"
+    ],
+    [
+     "7",
+     "SWCLK",
+     "I",
+     "Debug clock"
+    ],
+    [
+     "8",
+     "GPIO0",
+     "I/O",
+     "General-purpose I/O"
+    ],
+    [
+     "9",
+     "GPIO1",
+     "I/O",
+     "General-purpose I/O"
+    ],
+    [
+     "10",
+     "GPIO2",
+     "I/O",
+     "General-purpose I/O"
+    ],
+    [
+     "11",
+     "GPIO3",
+     "I/O",
+     "General-purpose I/O"
+    ],
+    [
+     "12",
+     "GPIO12",
+     "I/O",
+     "General-purpose I/O"
+    ],
+    [
+     "13",
+     "SDA",
+     "I/O",
+     "I2C data"
+    ],
+    [
+     "14",
+     "SCL",
+     "I/O",
+     "I2C clock"
+    ],
+    [
+     "15",
+     "TXD",
+     "O",
+     "UART transmit"
+    ],
+    [
+     "16",
+     "RXD",
+     "I",
+     "UART receive"
+    ],
+    [
+     "17",
+     "ADC0",
+     "AI",
+     "Analog input 0"
+    ],
+    [
+     "18",
+     "ADC1",
+     "AI",
+     "Analog input 1"
+    ],
+    [
+     "19",
+     "VREF",
+     "AI",
+     "ADC reference"
+    ],
+    [
+     "20",
+     "VBAT",
+     "P",
+     "Backup battery"
+    ]
+   ],
+   "merged": false
+  },
+  {
+   "id": "electrical",
+   "page": 3,
+   "header": [
+    "Parameter",
+    "Symbol",
+    "Conditions",
+    "Min",
+    "Typ",
+    "Max",
+    "Unit"
+   ],
+   "rows": [
+    [
+     "Supply voltage",
+     "VDD",
+     "—",
+     "3.0",
+     "3.3",
+     "3.6",
+     "V"
+    ],
+    [
+     "Input voltage",
+     "VIN",
+     "VDD = 3.3 V",
+     "−0.3",
+     "—",
+     "3.6",
+     "V"
+    ],
+    [
+     "Supply current",
+     "IDD",
+     "Active, 16 MHz",
+     "—",
+     "4.2",
+     "6.0",
+     "mA"
+    ],
+    [
+     "Supply current",
+     "IDD",
+     "Sleep",
+     "—",
+     "1.5",
+     "3.0",
+     "µA"
+    ],
+    [
+     "Input leakage",
+     "IIL",
+     "—",
+     "—",
+     "±0.1",
+     "±1",
+     "µA"
+    ],
+    [
+     "Ambient temperature",
+     "TA",
+     "—",
+     "−40",
+     "—",
+     "85",
+     "°C"
+    ]
+   ],
+   "merged": true
+  },
+  {
+   "id": "registers",
+   "page": 4,
+   "header": [
+    "Addr",
+    "Name",
+    "Bit7",
+    "Bit6",
+    "Bit5",
+    "Bit4",
+    "Bit3",
+    "Bit2",
+    "Bit1",
+    "Bit0",
+    "Reset"
+   ],
+   "rows": [
+    [
+     "0x00",
+     "CTRL",
+     "EN",
+     "RST",
+     "SLEEP",
+     "-",
+     "-",
+     "MODE2",
+     "MODE1",
+     "MODE0",
+     "0x00"
+    ],
+    [
+     "0x01",
+     "STATUS",
+     "BUSY",
+     "ERR",
+     "OVF",
+     "-",
+     "-",
+     "-",
+     "RDY",
+     "INT",
+     "0x01"
+    ],
+    [
+     "0x02",
+     "INTEN",
+     "-",
+     "-",
+     "-",
+     "-",
+     "OVFIE",
+     "ERRIE",
+     "RDYIE",
+     "TXIE",
+     "0x00"
+    ],
+    [
+     "0x03",
+     "CLKDIV",
+     "DIV7",
+     "DIV6",
+     "DIV5",
+     "DIV4",
+     "DIV3",
+     "DIV2",
+     "DIV1",
+     "DIV0",
+     "0x10"
+    ],
+    [
+     "0x04",
+     "ADCCFG",
+     "REF1",
+     "REF0",
+     "RES1",
+     "RES0",
+     "CH3",
+     "CH2",
+     "CH1",
+     "CH0",
+     "0x00"
+    ],
+    [
+     "0x05",
+     "ADCL",
+     "D7",
+     "D6",
+     "D5",
+     "D4",
+     "D3",
+     "D2",
+     "D1",
+     "D0",
+     "0x00"
+    ],
+    [
+     "0x06",
+     "ADCH",
+     "-",
+     "-",
+     "-",
+     "-",
+     "D11",
+     "D10",
+     "D9",
+     "D8",
+     "0x00"
+    ],
+    [
+     "0x07",
+     "ID",
+     "ID7",
+     "ID6",
+     "ID5",
+     "ID4",
+     "ID3",
+     "ID2",
+     "ID1",
+     "ID0",
+     "0x42"
+    ]
+   ],
+   "merged": false
+  }
+ ],
+ "figure_caption": "Figure 1. Block diagram",
+ "header": "ACME XC-42 Datasheet",
+ "footer": "DS-0042 Rev C — © 2026 ACME"
+}
