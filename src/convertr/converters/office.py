@@ -30,30 +30,54 @@ def _pids(exe: str) -> set[int]:
     return {int(row[1]) for row in csv.reader(io.StringIO(out)) if len(row) > 1 and row[1].isdigit()}
 
 
+_HINT = {"Excel.Application": " — Excel can stall when the default printer is offline; setting "
+                                "'Microsoft Print to PDF' as the default printer usually fixes it"}
+_stalled: set[str] = set()  # apps that stalled in this batch: the rest of their files fail fast
+
+
+def _alive(app) -> bool:
+    try:
+        app.Name
+        return True
+    except Exception:  # noqa: BLE001 — RPC server gone: crashed, or closed by the user
+        return False
+
+
 def _app(progid: str):
-    """Our own hidden Office instance for this thread, plus its process id (so a stall can be stopped)."""
+    """A hidden Office instance for this thread, plus its process id when we started it ourselves.
+
+    PowerPoint only ever runs one instance, so DispatchEx may hand back the user's own PowerPoint.
+    Then no new process appears, pid is None, and we never change its settings, stop it or quit it.
+    """
     apps = getattr(_local, "apps", None)
     if apps is None:
         import pythoncom
 
         pythoncom.CoInitialize()
         apps = _local.apps = {}
+    if progid in apps and not _alive(apps[progid][0]):
+        apps.pop(progid)  # replace a dead instance so one crash doesn't fail every later file
     if progid not in apps:
         import win32com.client
 
         before = _pids(_EXE[progid])
         app = win32com.client.DispatchEx(progid)  # separate instance: never touches the user's open documents
         new = _pids(_EXE[progid]) - before
-        if progid == "PowerPoint.Application":
-            app.DisplayAlerts = 1  # ppAlertsNone; PowerPoint cannot be hidden, presentations open WithWindow=False
-        else:
-            app.Visible = False
-            app.DisplayAlerts = 0
-        apps[progid] = (app, new.pop() if len(new) == 1 else None)
+        pid = new.pop() if len(new) == 1 else None
+        if pid is not None:
+            if progid == "PowerPoint.Application":
+                app.DisplayAlerts = 1  # ppAlertsNone; PowerPoint cannot be hidden, decks open WithWindow=False
+            else:
+                app.Visible = False
+                app.DisplayAlerts = 0
+        apps[progid] = (app, pid)
     return apps[progid][0]
 
 
 def _guarded(progid: str, work) -> None:
+    name = progid.split(".")[0]
+    if progid in _stalled:
+        raise TimeoutError(f"skipped: {name} stalled earlier in this batch{_HINT.get(progid, '')}")
     app = _app(progid)
     pid = _local.apps[progid][1]
     killed = threading.Event()
@@ -70,21 +94,26 @@ def _guarded(progid: str, work) -> None:
     except Exception as e:
         if killed.is_set():
             _local.apps.pop(progid, None)
-            hint = (" — Excel can stall when the default printer is offline; setting 'Microsoft Print to PDF' "
-                    "as the default printer usually fixes it") if progid == "Excel.Application" else ""
-            raise TimeoutError(f"{progid.split('.')[0]} did not finish within {TIMEOUT_S:g} s and was stopped{hint}") from e
+            if progid in _HINT:
+                _stalled.add(progid)
+            raise TimeoutError(f"{name} did not finish within {TIMEOUT_S:g} s and was stopped{_HINT.get(progid, '')}") from e
         raise
     finally:
         timer.cancel()
 
 
 def close_apps() -> None:
-    for app, _pid in getattr(_local, "apps", {}).values():
+    for progid, (app, pid) in getattr(_local, "apps", {}).items():
+        if pid is None:
+            continue  # not ours (the user's PowerPoint): leave it running
         try:
+            if progid == "PowerPoint.Application" and app.Presentations.Count:
+                continue  # the user opened a deck in it meanwhile
             app.Quit()
         except Exception:  # noqa: BLE001 — already gone
             pass
     _local.apps = {}
+    _stalled.clear()
 
 
 register_finalizer("office", close_apps)
@@ -108,11 +137,16 @@ def _word(src: Path, dst: Path) -> None:
 
 def _powerpoint(src: Path, dst: Path) -> None:
     def work(app):
-        pres = app.Presentations.Open(str(src), ReadOnly=True, Untitled=False, WithWindow=False)
-        try:
-            pres.SaveAs(str(dst), _PP_PDF)
-        finally:
-            pres.Close()
+        # Work on a copy: if the user has this deck open, PowerPoint would hand back (and we'd close) their copy.
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = Path(tmp) / src.name
+            shutil.copy2(src, copy)
+            # "file::password::" makes a protected deck fail at once instead of showing a password prompt
+            pres = app.Presentations.Open(f"{copy}::{_NO_PASS}::", ReadOnly=True, Untitled=False, WithWindow=False)
+            try:
+                pres.SaveAs(str(dst), _PP_PDF)
+            finally:
+                pres.Close()
 
     _guarded("PowerPoint.Application", work)
 
@@ -137,7 +171,7 @@ def _libreoffice(src: Path, dst: Path) -> None:
         args = [str(soffice), f"-env:UserInstallation={Path(tmp, 'profile').as_uri()}", "--headless"]
         if ext_of(src) == "pdf":
             args.append("--infilter=writer_pdf_import")
-        args += ["--convert-to", "pdf" if out == "pdf" else 'docx:"MS Word 2007 XML"', "--outdir", tmp, str(src)]
+        args += ["--convert-to", "pdf" if out == "pdf" else "docx:MS Word 2007 XML", "--outdir", tmp, str(src)]
         r = subprocess.run(args, capture_output=True, text=True, errors="replace", timeout=300,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         produced = Path(tmp) / f"{src.stem}.{out}"

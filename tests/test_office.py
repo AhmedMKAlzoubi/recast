@@ -111,3 +111,85 @@ def test_password_protected_fails_fast(tmp_path, office):
     with pytest.raises(Exception):
         office.office_convert((tmp_path / "protected.docx",), tmp_path / "protected.pdf", Options())
     assert time.monotonic() - t < 60
+
+
+def make_pptx(path, password=None):
+    import win32com.client
+
+    pp = win32com.client.DispatchEx("PowerPoint.Application")
+    pres = pp.Presentations.Add(WithWindow=False)
+    pres.Slides.Add(1, 12).Shapes.AddTextbox(1, 50, 50, 400, 50).TextFrame.TextRange.Text = "Pin 7 VDD"
+    if password:
+        pres.Password = password
+    pres.SaveAs(str(path))
+    pres.Close()
+    return pp
+
+
+@pytest.mark.skipif(office_backend() != "msoffice", reason="needs PowerPoint")
+def test_users_open_powerpoint_is_left_alone(tmp_path, office):
+    user = make_pptx(tmp_path / "deck.pptx")  # the user's own PowerPoint, with a deck open
+    mine = user.Presentations.Open(str(tmp_path / "deck.pptx"), WithWindow=False)
+    try:
+        office.office_convert((tmp_path / "deck.pptx",), tmp_path / "deck.pdf", Options())
+        office.close_apps()
+        assert user.Presentations.Count == 1 and (tmp_path / "deck.pdf").stat().st_size > 0
+    finally:
+        mine.Close()
+        user.Quit()
+
+
+@pytest.mark.skipif(office_backend() != "msoffice", reason="needs PowerPoint")
+def test_password_protected_pptx_fails_fast(tmp_path, office):
+    make_pptx(tmp_path / "p.pptx", password="x").Quit()
+    t = time.monotonic()
+    with pytest.raises(Exception):
+        office.office_convert((tmp_path / "p.pptx",), tmp_path / "p.pdf", Options())
+    assert time.monotonic() - t < 60
+    office.close_apps()
+
+
+@pytest.mark.skipif(office_backend() != "msoffice", reason="needs Word")
+def test_crashed_word_is_replaced_for_the_next_file(tmp_path, office):
+    import os
+    import signal
+
+    src = make_docx(tmp_path / "a.docx")
+    office.office_convert((src,), tmp_path / "1.pdf", Options())
+    os.kill(office._local.apps["Word.Application"][1], signal.SIGTERM)  # Word dies (crash, or user closed it)
+    time.sleep(1)
+    office.office_convert((src,), tmp_path / "2.pdf", Options())
+    assert PHRASE in pdf_text(tmp_path / "2.pdf")
+
+
+def test_after_one_excel_stall_the_rest_fail_fast(tmp_path, office, monkeypatch):
+    import openpyxl
+
+    wb = openpyxl.Workbook()
+    wb.save(tmp_path / "s.xlsx")
+    monkeypatch.setattr(office, "_stalled", {"Excel.Application"})
+    t = time.monotonic()
+    with pytest.raises(TimeoutError, match="default printer"):
+        office.office_convert((tmp_path / "s.xlsx",), tmp_path / "s.pdf", Options())
+    assert time.monotonic() - t < 5
+    office.close_apps()
+    assert office._stalled == set()  # next batch tries Excel again
+
+
+def test_libreoffice_arguments(tmp_path, office, monkeypatch):
+    from pathlib import Path
+
+    seen = {}
+
+    def fake_run(args, **kw):
+        seen["args"] = args
+        outdir = Path(args[args.index("--outdir") + 1])
+        (outdir / "a.docx").write_bytes(b"docx")
+        return type("R", (), {"stderr": "", "returncode": 0})()
+
+    monkeypatch.setattr(office, "soffice_path", lambda: Path(r"C:\LO\soffice.exe"))
+    monkeypatch.setattr(office.subprocess, "run", fake_run)
+    (tmp_path / "a.pdf").write_bytes(b"%PDF")
+    office._libreoffice(tmp_path / "a.pdf", tmp_path / "a.docx")
+    assert "docx:MS Word 2007 XML" in seen["args"] and "--infilter=writer_pdf_import" in seen["args"]
+    assert (tmp_path / "a.docx").read_bytes() == b"docx"

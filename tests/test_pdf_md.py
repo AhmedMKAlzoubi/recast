@@ -92,3 +92,17 @@ def test_save_images(tmp_path):
     to_markdown((FIX / "synthetic_datasheet.pdf",), out, Options(save_images=True))
     assert (tmp_path / "XC-42 data sheet_images" / "fig-1.png").exists()
     assert f"![{ANSWERS['figure_caption']}](<XC-42 data sheet_images/fig-1.png>)" in out.read_text("utf-8")
+
+
+@pytest.mark.slow
+def test_page_progress_reported(tmp_path):
+    from convertr.converters.pdf_md import to_markdown
+    from convertr.registry import set_progress_hook
+
+    seen = []
+    set_progress_hook(lambda d, t: seen.append((d, t)))
+    try:
+        to_markdown((FIX / "synthetic_datasheet.pdf",), tmp_path / "ds.md", Options())
+    finally:
+        set_progress_hook(None)
+    assert seen and seen[-1] == (4, 4) and [d for d, _ in seen] == sorted(d for d, _ in seen)
