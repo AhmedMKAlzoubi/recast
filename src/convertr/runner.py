@@ -5,6 +5,7 @@ import shutil
 import threading
 from collections import defaultdict
 from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, ThreadPoolExecutor, wait
+from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -62,44 +63,72 @@ def run(
     for j in jobs:
         by_lane[j.route.lane].append(j)
 
-    def finish(job: Job, fut: Future) -> None:
+    def fail(job: Job, reason: str) -> None:
+        with lock:
+            report.failed.append((job, reason))
+        on_event(Event(job, "failed", reason))
+
+    def finish(job: Job, fut: Future) -> bool:
+        """Record a finished job; returns True if its worker process pool broke."""
         try:
             warnings = fut.result()
+        except BrokenProcessPool:
+            fail(job, "worker process crashed (this file or one converted alongside it)")
+            return True
         except BaseException as e:  # noqa: BLE001 — any failure is that file's failure
-            reason = f"{type(e).__name__}: {e}"
-            with lock:
-                report.failed.append((job, reason))
-            on_event(Event(job, "failed", reason))
-            return
+            fail(job, f"{type(e).__name__}: {e}")
+            return False
         with lock:
             report.done.append(job)
             report.warnings.extend((job, w) for w in warnings)
         on_event(Event(job, "done", "; ".join(warnings)))
+        return False
 
     def drive(lane: str, lane_jobs: list[Job]) -> None:
         n = max(1, min(LANES.get(lane, 1), len(lane_jobs)))
-        ex = ProcessPoolExecutor(n, initializer=load_all) if lane == "cpu" else ThreadPoolExecutor(n)
-        with ex:
-            inflight: dict[Future, Job] = {}
-            for job in lane_jobs:
+
+        def new_pool():
+            return ProcessPoolExecutor(n, initializer=load_all) if lane == "cpu" else ThreadPoolExecutor(n)
+
+        ex, inflight, pending = new_pool(), {}, list(lane_jobs)
+
+        def settle(futures) -> None:
+            nonlocal ex
+            if any([finish(inflight.pop(f), f) for f in futures]):
+                # a crashed worker poisons the whole pool: settle the rest, then carry on with a fresh one
+                for f in wait(inflight).done:
+                    finish(inflight.pop(f), f)
+                ex.shutdown(wait=False, cancel_futures=True)
+                ex = new_pool()
+
+        try:
+            while pending:
                 while len(inflight) >= n:
-                    done, _ = wait(inflight, return_when=FIRST_COMPLETED)
-                    for f in done:
-                        finish(inflight.pop(f), f)
+                    settle(wait(inflight, return_when=FIRST_COMPLETED).done)
+                job = pending.pop(0)
                 if cancel.is_set():
                     with lock:
                         report.cancelled.append(job)
                     on_event(Event(job, "cancelled"))
                     continue
                 on_event(Event(job, "started"))
-                inflight[ex.submit(_execute, job, opts)] = job
-            for f in wait(inflight).done:
-                finish(inflight[f], f)
+                try:
+                    inflight[ex.submit(_execute, job, opts)] = job
+                except BrokenProcessPool:
+                    ex = new_pool()
+                    inflight[ex.submit(_execute, job, opts)] = job
+            while inflight:
+                settle(wait(inflight, return_when=FIRST_COMPLETED).done)
             for fin in finalizers(lane):
                 try:
                     ex.submit(fin).result()
                 except Exception:  # noqa: BLE001 — cleanup must not fail the batch
                     pass
+        except Exception as e:  # noqa: BLE001 — never lose jobs from the report
+            for job in [*inflight.values(), *pending]:
+                fail(job, f"internal error: {type(e).__name__}: {e}")
+        finally:
+            ex.shutdown(wait=True)
 
     threads = [threading.Thread(target=drive, args=item, daemon=True) for item in by_lane.items()]
     for t in threads:

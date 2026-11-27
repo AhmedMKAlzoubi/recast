@@ -1,0 +1,77 @@
+/* Drafting table — tokens are filled in by theme.qss() for light or dark */
+QWidget { font-family: "Segoe UI Variable Text", "Segoe UI"; font-size: 10pt; color: $ink; }
+QMainWindow, QStackedWidget, #page { background: $bg; }
+#bar { background: $canvas; border-bottom: 1px solid $line; }
+#foot { background: $canvas; border-top: 1px solid $line; }
+#brand { font-weight: 600; }
+QLabel[role="muted"] { color: $muted; }
+QLabel[role="small"] { color: $muted; font-size: 9pt; }
+QLabel[role="big"] { font-size: 20pt; font-weight: 600; }
+QLabel[role="title"] { font-size: 12.5pt; font-weight: 600; }
+QLabel[role="statnum"] { font-size: 14pt; font-weight: 600; }
+QLabel[role="warn"] { color: $warn; }
+QLabel[role="bad"] { color: $bad; }
+
+QPushButton {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 $surface, stop:1 $btn_lo);
+    border: 1px solid $line_strong; border-radius: 7px; padding: 6px 14px; min-height: 18px;
+}
+QPushButton:hover { border-color: $muted; }
+QPushButton:pressed { background: $sunken; }
+QPushButton:focus { border: 1px solid $accent_hi; }
+QPushButton[primary="true"] {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 $accent_hi, stop:1 $accent);
+    color: $on_accent; border: 1px solid $accent_lo; font-weight: 600; padding: 6px 18px;
+}
+QPushButton[primary="true"]:hover { background: $accent_hi; }
+QPushButton[primary="true"]:pressed { background: $accent_lo; }
+QPushButton[primary="true"]:focus { border: 1px solid $ink; }
+QPushButton:disabled { color: $muted; }
+QPushButton[primary="true"]:disabled { background: $sunken; color: $muted; border: 1px solid $line; }
+
+QToolButton#mode { border: none; border-radius: 6px; padding: 4px; background: transparent; }
+QToolButton#mode:hover { background: $sunken; }
+
+#drop { background: $sunken; border: 2px dashed $line_strong; border-radius: 12px; }
+#drop[hover="true"] { border-color: $accent; background: $accent_soft; }
+
+#card { background: $surface; border: 1px solid $line; border-radius: 12px; }
+#gh { background: $bg; border-bottom: 1px solid $line; border-top-left-radius: 12px; border-top-right-radius: 12px; }
+#grow { border-top: 1px solid $line; }
+#grow[last="true"] { border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
+#nogrow { background: $bg; border-top: 1px solid $line; border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
+#vsep { background: $line; min-width: 1px; max-width: 1px; }
+#ext {
+    font-family: "Cascadia Mono", Consolas, monospace; font-size: 8.5pt; font-weight: 600;
+    background: $sunken; border: 1px solid $line; border-radius: 5px; padding: 1px 6px;
+}
+
+QComboBox {
+    background: $sunken; border: 1px solid $line_strong; border-radius: 6px; padding: 4px 10px; min-width: 120px;
+}
+QComboBox:hover { border-color: $muted; }
+QComboBox:focus { border-color: $accent_hi; }
+QComboBox::drop-down { border: none; width: 22px; }
+QComboBox::down-arrow { image: url($chevron); width: 12px; height: 12px; }
+QComboBox QAbstractItemView {
+    background: $surface; border: 1px solid $line_strong; selection-background-color: $accent_soft;
+    selection-color: $ink; outline: none; padding: 4px;
+}
+
+QCheckBox { spacing: 9px; }
+QCheckBox::indicator { width: 13px; height: 13px; border: 1.5px solid $muted; border-radius: 4px; background: $surface; }
+QCheckBox::indicator:hover { border-color: $accent_hi; }
+QCheckBox::indicator:checked { background: $accent; border-color: $accent; image: url($check); }
+QCheckBox:focus { color: $ink; }
+
+QProgressBar { background: $sunken; border: none; border-radius: 3px; min-height: 6px; max-height: 6px; }
+QProgressBar::chunk {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 $accent_hi, stop:1 $accent); border-radius: 3px;
+}
+
+QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; border: none; }
+QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; }
+QScrollBar::handle:vertical { background: $line_strong; border-radius: 3px; min-height: 24px; }
+QScrollBar::add-line, QScrollBar::sub-line { height: 0; }
+QMessageBox, QProgressDialog, QFileDialog { background: $bg; }
+QToolTip { background: $surface; color: $ink; border: 1px solid $line_strong; padding: 4px 6px; }

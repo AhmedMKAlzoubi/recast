@@ -76,3 +76,14 @@ def test_finalizer_runs_on_lane_thread(tmp_path, clean_registry):
     register_finalizer("office", h.thread_final)
     run([job(tmp_path, "a", b"x", fn=h.thread_job, lane="office")], Options())
     assert h.SEEN["final"] == h.SEEN["job"]
+
+
+def test_worker_crash_does_not_lose_jobs(tmp_path):
+    import os
+
+    total = 2 * (os.cpu_count() or 4) + 1
+    jobs = [job(tmp_path, "crash", b"crash", fn=h.crash_or_copy)]
+    jobs += [job(tmp_path, f"f{i}", b"x", fn=h.crash_or_copy) for i in range(total - 1)]
+    r = run(jobs, Options())
+    assert len(r.done) + len(r.failed) == total
+    assert any("crashed" in reason for _, reason in r.failed) and len(r.done) >= 1

@@ -27,3 +27,12 @@ def thread_job(srcs, dst: Path, opts):
 
 def thread_final():
     SEEN["final"] = threading.get_ident()
+
+
+def crash_or_copy(srcs, dst: Path, opts):
+    import os
+
+    if srcs[0].read_bytes() == b"crash":
+        os._exit(1)  # simulate a converter library crashing its worker process
+    dst.write_bytes(b"ok")
+    return []
