@@ -1,8 +1,8 @@
 # convertr installer. One line from PowerShell:
-#   irm https://raw.githubusercontent.com/<owner>/convertr/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/AhmedMKAlzoubi/convertr/main/install.ps1 | iex
 # or, from a local checkout:  .\install.ps1 -Source C:\path\to\convertr
 param(
-    [string]$Source = "git+https://github.com/<owner>/convertr",
+    [string]$Source = "git+https://github.com/AhmedMKAlzoubi/convertr",
     [ValidateSet("ask", "yes", "no")] [string]$Shortcut = "ask"
 )
 $ErrorActionPreference = "Stop"
