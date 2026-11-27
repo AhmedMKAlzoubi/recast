@@ -4,19 +4,19 @@
 <meta charset="utf-8">
 <title>convertr — window mockup</title>
 <style>
-  /* Tokens. Paper white + rose gold */
-  .paper {
-    --bg: #FAF7F2; --surface: #FFFFFF; --ink: #2B2522; --muted: #6B625C; --line: #E7E0D8;
-    --accent: #9E5A63; --on-accent: #FFFFFF; --accent-soft: #F4E9E7; --warn: #8A5A12; --bad: #9B2C2C;
-  }
-  /* Black + silver */
-  .black {
-    --bg: #0F1011; --surface: #17181A; --ink: #E8E9EB; --muted: #A3A7AD; --line: #2A2C2F;
-    --accent: #C9CDD2; --on-accent: #111214; --accent-soft: #23252A; --warn: #E0B05C; --bad: #F08A8A;
+  /* Tokens — "Drafting table": warm paper neutrals (hue ~40°) + Prussian ink accent (~215°, near-complement)
+     + ochre warning (analogous to the neutrals) + brick error. Shadows are tinted warm, never pure black. */
+  .ink {
+    --canvas: #EDE7DC; --bg: #F3EFE7; --surface: #FBFAF6; --sunken: #EAE4D8; --line: #DCD3C3; --line-strong: #C4B8A2;
+    --ink: #1F2328; --muted: #6A6358;
+    --accent: #2D4A77; --accent-hi: #36578A; --accent-lo: #233B5F; --on-accent: #FFFFFF; --accent-soft: #E3E8F0;
+    --warn: #8C5E0A; --bad: #A0362A;
+    --shadow: 0 1px 2px rgba(70,52,24,.08), 0 6px 18px rgba(70,52,24,.07);
+    --inset: inset 0 1px 2px rgba(70,52,24,.10);
   }
   :root { --r: 12px; --pad: 20px; --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
 
-  body { margin: 0; padding: 40px; background: #E9E6E1; font-family: var(--font); color: #2B2522; }
+  body { margin: 0; padding: 40px; background: #DED7CB; font-family: var(--font); color: #2B2522; }
   h1 { font-size: 22px; font-weight: 600; margin: 0 0 6px; }
   .intro { max-width: 70ch; color: #5A524C; margin: 0 0 32px; line-height: 1.5; text-wrap: pretty; }
   h2 { font-size: 15px; font-weight: 600; margin: 40px 0 14px; }
@@ -24,25 +24,26 @@
   .cap { font-size: 12.5px; color: #5A524C; margin: 0 0 8px; }
 
   /* The window */
-  .win { width: 560px; height: 420px; background: var(--bg); color: var(--ink); border-radius: 10px;
-         box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 8px 24px rgba(0,0,0,.08); display: flex; flex-direction: column;
+  .win { width: 560px; height: 440px; background: var(--bg); color: var(--ink); border-radius: 10px;
+         box-shadow: 0 1px 3px rgba(70,52,24,.12), 0 14px 36px rgba(70,52,24,.14); display: flex; flex-direction: column;
          overflow: hidden; font-size: 13.5px; }
-  .bar { height: 36px; display: flex; align-items: center; padding: 0 16px; font-size: 12.5px; color: var(--muted);
+  .bar { height: 36px; background: var(--canvas); display: flex; align-items: center; padding: 0 16px; font-size: 12.5px; color: var(--muted);
          border-bottom: 1px solid var(--line); }
   .bar b { color: var(--ink); font-weight: 600; margin-right: auto; letter-spacing: .01em; }
   .body { flex: 1; padding: var(--pad); display: flex; flex-direction: column; gap: 14px; min-height: 0; }
-  .foot { padding: 14px var(--pad); border-top: 1px solid var(--line); display: flex; align-items: center; gap: 10px; }
+  .foot { padding: 12px var(--pad); border-top: 1px solid var(--line); background: var(--canvas); display: flex; align-items: center; gap: 10px; }
   .foot .note { color: var(--muted); font-size: 12.5px; margin-right: auto; }
   .num { font-variant-numeric: tabular-nums; }
 
-  .btn { font: inherit; border-radius: 8px; padding: 8px 14px; border: 1px solid var(--line); background: var(--surface);
-         color: var(--ink); cursor: pointer; }
-  .btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; padding: 8px 18px; }
+  .btn { font: inherit; border-radius: 7px; padding: 7px 14px; border: 1px solid var(--line-strong); color: var(--ink); cursor: pointer;
+         background: linear-gradient(var(--surface), #F4F0E8); box-shadow: 0 1px 1px rgba(70,52,24,.08); }
+  .btn.primary { background: linear-gradient(var(--accent-hi), var(--accent)); color: var(--on-accent); border-color: var(--accent-lo);
+         font-weight: 600; padding: 7px 18px; box-shadow: inset 0 1px 0 rgba(255,255,255,.16), 0 1px 2px rgba(35,59,95,.25); }
   .btn:active { transform: scale(.97); }
 
   /* 1. Empty */
-  .drop { flex: 1; border: 1.5px dashed var(--muted); border-radius: var(--r); display: grid; place-content: center;
-          text-align: center; gap: 10px; background: var(--surface); }
+  .drop { flex: 1; border: 1.5px dashed var(--line-strong); border-radius: var(--r); display: grid; place-content: center;
+          text-align: center; gap: 10px; background: var(--sunken); box-shadow: var(--inset); }
   .drop.hover { border-color: var(--accent); background: var(--accent-soft); }
   .drop svg { margin: 0 auto; color: var(--muted); }
   .drop .big { font-size: 17px; font-weight: 600; }
@@ -50,17 +51,20 @@
   .drop .btns { display: flex; gap: 8px; justify-content: center; margin-top: 6px; }
 
   /* 2. Files dropped */
-  .groups { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
-  .g { display: grid; grid-template-columns: 54px 1fr auto auto; align-items: center; gap: 10px; padding: 9px 12px;
+  .groups { flex: none; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); overflow: hidden; }
+  .gh { display: grid; grid-template-columns: 70px 1fr 140px; gap: 10px; padding: 7px 12px; font-size: 11.5px; color: var(--muted);
+        background: var(--bg); border-bottom: 1px solid var(--line); }
+  .g { display: grid; grid-template-columns: 70px 1fr 140px; align-items: center; gap: 10px; padding: 7px 12px;
        border-top: 1px solid var(--line); }
   .g:first-child { border-top: 0; }
-  .ext { font-family: "Cascadia Mono", Consolas, monospace; font-size: 12px; font-weight: 600; letter-spacing: .02em; }
+  .ext { font-family: "Cascadia Mono", Consolas, monospace; font-size: 11.5px; font-weight: 600; justify-self: start;
+         background: var(--sunken); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; }
   .g .count { color: var(--muted); }
   .arrow { color: var(--muted); }
-  .sel { border: 1px solid var(--line); border-radius: 7px; padding: 5px 10px; min-width: 112px; display: flex;
-         justify-content: space-between; gap: 8px; background: var(--bg); }
+  .sel { border: 1px solid var(--line-strong); border-radius: 6px; padding: 4px 10px; display: flex;
+         justify-content: space-between; gap: 8px; background: var(--sunken); box-shadow: var(--inset); }
   .sel::after { content: "⌄"; color: var(--muted); }
-  .g.no { color: var(--muted); grid-template-columns: 54px 1fr; }
+  .g.no { color: var(--muted); grid-template-columns: 70px 1fr; background: var(--bg); }
   .opts { display: grid; gap: 7px; padding: 0 2px; }
   .opt { display: flex; gap: 9px; align-items: baseline; }
   .box { width: 14px; height: 14px; border: 1.5px solid var(--muted); border-radius: 4px; flex: none; transform: translateY(2px); }
@@ -71,8 +75,8 @@
   .prog { display: grid; gap: 10px; padding-top: 18px; }
   .prog .big { font-size: 28px; font-weight: 600; }
   .prog .big span { color: var(--muted); font-weight: 400; font-size: 18px; }
-  .track { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
-  .track i { display: block; height: 100%; width: 42%; background: var(--accent); }
+  .track { height: 6px; background: var(--sunken); border-radius: 3px; overflow: hidden; box-shadow: var(--inset); }
+  .track i { display: block; height: 100%; width: 42%; background: linear-gradient(var(--accent-hi), var(--accent)); border-radius: 3px; }
   .now { color: var(--muted); }
   .now b { color: var(--ink); font-weight: 500; }
   .log { margin-top: 8px; display: grid; gap: 6px; font-size: 12.5px; }
@@ -84,7 +88,7 @@
   .done .big { font-size: 28px; font-weight: 600; margin-top: 6px; }
   .done .sub { color: var(--muted); margin-top: -8px; }
   .stats { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--surface); border: 1px solid var(--line);
-           border-radius: var(--r); }
+           border-radius: var(--r); box-shadow: var(--shadow); }
   .stats div { padding: 10px 12px; border-left: 1px solid var(--line); }
   .stats div:first-child { border-left: 0; }
   .stats b { display: block; font-size: 18px; font-weight: 600; }
@@ -97,8 +101,7 @@
 </head>
 <body>
 <h1>convertr: window mockup</h1>
-<p class="intro">Four states of the one window, shown in both palettes. One accent colour, used only for the main
-button, progress and success marks. Pick a palette, or tell me what to change.</p>
+<p class="intro">Drafting table: warm paper neutrals in five depths, one Prussian-ink accent for the main action, progress and success, ochre for things to check, brick for failures.</p>
 
 <!-- Reusable icons: one line set, 1.5 stroke -->
 <svg width="0" height="0" style="position:absolute">
@@ -126,9 +129,10 @@ button, progress and success marks. Pick a palette, or tell me what to change.</
     <div class="win"><div class="bar"><b>convertr</b></div>
       <div class="body">
         <div class="groups">
-          <div class="g"><span class="ext">PDF</span><span class="count num">12 files</span><span class="arrow">→</span><span class="sel">Markdown</span></div>
-          <div class="g"><span class="ext">DOCX</span><span class="count num">3 files</span><span class="arrow">→</span><span class="sel">PDF</span></div>
-          <div class="g"><span class="ext">PNG</span><span class="count num">40 files</span><span class="arrow">→</span><span class="sel">PDF</span></div>
+          <div class="gh"><span>Type</span><span>Files</span><span>Convert to</span></div>
+          <div class="g"><span class="ext">PDF</span><span class="count num">12 files</span><span class="sel">Markdown</span></div>
+          <div class="g"><span class="ext">DOCX</span><span class="count num">3 files</span><span class="sel">PDF</span></div>
+          <div class="g"><span class="ext">PNG</span><span class="count num">40 files</span><span class="sel">PDF</span></div>
           <div class="g no"><span class="ext">.kicad</span><span class="num">2 files can't be converted and will be skipped</span></div>
         </div>
         <div class="opts">
@@ -184,14 +188,11 @@ button, progress and success marks. Pick a palette, or tell me what to change.</
   </div>
 </template>
 
-<h2>A · Paper white + rose gold</h2>
-<div class="row paper" id="a"></div>
-<h2>B · Black + silver</h2>
-<div class="row black" id="b"></div>
+<div class="row ink" id="a"></div>
 
 <script>
   const t = document.getElementById("states");
-  for (const id of ["a", "b"]) document.getElementById(id).append(t.content.cloneNode(true));
+  for (const id of ["a"]) document.getElementById(id).append(t.content.cloneNode(true));
 </script>
 </body>
 </html>
