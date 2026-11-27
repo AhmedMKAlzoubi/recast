@@ -7,6 +7,10 @@ param(
 )
 $ErrorActionPreference = "Stop"
 
+if (Get-Process convertr -ErrorAction SilentlyContinue) {
+    throw "convertr is running. Close its window, then run the installer again."
+}
+
 if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
     Write-Host "Installing uv (the Python package manager convertr is installed with)..."
     powershell -NoProfile -ExecutionPolicy ByPass -Command "irm https://astral.sh/uv/install.ps1 | iex"
