@@ -82,6 +82,15 @@ def to_markdown(srcs: tuple[Path, ...], dst: Path, opts: Options) -> list[str]:
     doc = convert_document(src, opts.save_images)
     flagged: dict[str, int] = {}
     warnings: list[str] = []
+    if opts.verify_tables and ext_of(src) == "pdf":
+        from . import verify
+
+        for c in verify.verify_tables(doc, src):
+            if c.status == "suspect":
+                flagged[c.ref] = c.page
+                warnings.append(f"table on page {c.page} may be wrong")
+            elif c.status == "unverified":
+                warnings.append(f"table on page {c.page} not verified (no text layer)")
     images_dir = dst.parent / f"{dst.stem}_images" if opts.save_images else None
     dst.write_text(render_markdown(doc, opts, flagged, images_dir), encoding="utf-8")
     return warnings
