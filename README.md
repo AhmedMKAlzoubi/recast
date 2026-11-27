@@ -1,3 +1,67 @@
 # convertr
 
-Work in progress.
+A Windows desktop app that converts files and whole folders between formats: drop them on the window, pick what each type should become, press Convert. Everything runs locally. No Docker, no server, no uploads.
+
+It was built for one job first: turning long datasheet PDFs into compact Markdown that an AI assistant can read, without scrambling the pin tables, electrical characteristics and register maps. Docling does that part, on an NVIDIA GPU when there is one.
+
+![convertr window](docs/design/mockup.png)
+
+## Install
+
+In PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/<owner>/convertr/main/install.ps1 | iex
+```
+
+The installer sets up [uv](https://docs.astral.sh/uv/) if needed, installs convertr with its own Python 3.12, picks the CUDA build of PyTorch when it finds an NVIDIA GPU (CPU build otherwise), and offers a Start Menu shortcut. The first install downloads a few GB, mostly PyTorch.
+
+From a local checkout: `.\install.ps1 -Source C:\path\to\convertr`
+
+## What it converts
+
+| From | To |
+|---|---|
+| PDF | Markdown, Word (DOCX) |
+| Word (DOCX, DOC, RTF, ODT) | PDF, Markdown, DOCX |
+| PowerPoint (PPTX, PPT, ODP) | PDF; PPTX also to Markdown |
+| Excel (XLSX, XLS, ODS) | PDF; XLSX also to CSV (one file per sheet) |
+| CSV | XLSX |
+| Markdown | DOCX, PDF, HTML, EPUB, ODT, RTF |
+| HTML, EPUB | Markdown |
+| Images (JPG, PNG, WEBP, BMP, TIFF, GIF, ICO, AVIF, HEIC) | any other image format, PDF, DOCX; scans to Markdown (OCR) |
+| Video (MP4, MKV, WEBM, AVI, MOV) | other video formats, GIF, audio |
+| Audio (MP3, WAV, FLAC, OGG, M4A, AAC, OPUS) | other audio formats |
+| GIF | MP4, WEBM |
+| Archives (ZIP, TAR, TAR.GZ, TAR.XZ) | each other |
+
+## Datasheets to Markdown
+
+- Tables become Markdown tables. Tables with merged cells become HTML tables inside the Markdown, so no value lands in the wrong column.
+- Repeated page headers and footers are removed. Pictures become a one-line `[figure: caption]`, which keeps the file small. Tick **Save images from PDFs** to keep them as files instead.
+- Every page starts with `<!-- page N -->`, so you can point the AI at a page.
+- **Verify tables** (optional) checks every number and name in each table against the PDF's own text. A table that doesn't match gets a warning line above it and is listed in the summary.
+
+## Good to know
+
+- Output goes next to the original file. A dropped folder is mirrored into `<folder>_converted`. Originals are never changed, and nothing is overwritten: a name that is taken gets ` (1)`.
+- FFmpeg (video, audio) and Pandoc (Markdown and documents) are downloaded the first time they are needed, after asking, and checked against pinned checksums.
+- Word, PowerPoint and Excel conversions use Microsoft Office when it is installed (best layout fidelity), otherwise LibreOffice. The app runs its own hidden copy and never touches documents you have open.
+- Excel can stall exporting to PDF when the default printer is an offline network printer. convertr stops it after 5 minutes and reports that file. Setting **Microsoft Print to PDF** as the default printer avoids it.
+- One file failing never stops a batch. Problems are listed at the end and written to `convertr-log.txt`.
+- Light and dark themes follow Windows. The moon/sun button in the top bar switches them.
+
+## Development
+
+```powershell
+uv sync
+uv run pytest                        # fast tests
+uv run pytest -m "slow or not slow"  # everything: models, Office, real downloads
+uv run convertr
+```
+
+Put your own datasheets in `tests/private/` (git-ignored) and run `uv run pytest tests/test_private_datasheets.py -m slow -s` to check them.
+
+## License
+
+MIT. FFmpeg and Pandoc are downloaded separately and keep their own licenses (GPL).
