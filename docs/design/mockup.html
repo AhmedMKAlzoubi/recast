@@ -13,7 +13,19 @@
     --warn: #8C5E0A; --bad: #A0362A;
     --shadow: 0 1px 2px rgba(70,52,24,.08), 0 6px 18px rgba(70,52,24,.07);
     --inset: inset 0 1px 2px rgba(70,52,24,.10);
+    --btn-lo: #F4F0E8; --win-shadow: 0 1px 3px rgba(70,52,24,.12), 0 14px 36px rgba(70,52,24,.14);
   }
+  /* Dark twin: same hues — warm charcoal neutrals, ink accent lifted for contrast on dark */
+  .ink-dark {
+    --canvas: #161412; --bg: #1C1A17; --surface: #24211D; --sunken: #141210; --line: #34302A; --line-strong: #4A443B;
+    --ink: #ECE6DA; --muted: #A69D8F;
+    --accent: #4A6A9E; --accent-hi: #5677AC; --accent-lo: #3A5785; --on-accent: #FFFFFF; --accent-soft: #263040;
+    --warn: #D9A441; --bad: #E58272;
+    --shadow: 0 1px 2px rgba(0,0,0,.35), 0 6px 18px rgba(0,0,0,.28);
+    --inset: inset 0 1px 2px rgba(0,0,0,.45);
+    --btn-lo: #201D1A; --win-shadow: 0 1px 3px rgba(0,0,0,.4), 0 14px 36px rgba(0,0,0,.35);
+  }
+  .ink-dark .ok, .ink-dark .box.on { color: #8FAAD6; }
   :root { --r: 12px; --pad: 20px; --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
 
   body { margin: 0; padding: 40px; background: #DED7CB; font-family: var(--font); color: #2B2522; }
@@ -25,18 +37,20 @@
 
   /* The window */
   .win { width: 560px; height: 440px; background: var(--bg); color: var(--ink); border-radius: 10px;
-         box-shadow: 0 1px 3px rgba(70,52,24,.12), 0 14px 36px rgba(70,52,24,.14); display: flex; flex-direction: column;
+         box-shadow: var(--win-shadow); display: flex; flex-direction: column;
          overflow: hidden; font-size: 13.5px; }
   .bar { height: 36px; background: var(--canvas); display: flex; align-items: center; padding: 0 16px; font-size: 12.5px; color: var(--muted);
          border-bottom: 1px solid var(--line); }
   .bar b { color: var(--ink); font-weight: 600; margin-right: auto; letter-spacing: .01em; }
+  .mode { color: var(--muted); display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; }
+  .mode:hover { background: var(--sunken); }
   .body { flex: 1; padding: var(--pad); display: flex; flex-direction: column; gap: 14px; min-height: 0; }
   .foot { padding: 12px var(--pad); border-top: 1px solid var(--line); background: var(--canvas); display: flex; align-items: center; gap: 10px; }
   .foot .note { color: var(--muted); font-size: 12.5px; margin-right: auto; }
   .num { font-variant-numeric: tabular-nums; }
 
   .btn { font: inherit; border-radius: 7px; padding: 7px 14px; border: 1px solid var(--line-strong); color: var(--ink); cursor: pointer;
-         background: linear-gradient(var(--surface), #F4F0E8); box-shadow: 0 1px 1px rgba(70,52,24,.08); }
+         background: linear-gradient(var(--surface), var(--btn-lo)); box-shadow: 0 1px 1px rgba(70,52,24,.08); }
   .btn.primary { background: linear-gradient(var(--accent-hi), var(--accent)); color: var(--on-accent); border-color: var(--accent-lo);
          font-weight: 600; padding: 7px 18px; box-shadow: inset 0 1px 0 rgba(255,255,255,.16), 0 1px 2px rgba(35,59,95,.25); }
   .btn:active { transform: scale(.97); }
@@ -106,6 +120,7 @@
 <!-- Reusable icons: one line set, 1.5 stroke -->
 <svg width="0" height="0" style="position:absolute">
   <symbol id="i-drop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M13 9.5A5.5 5.5 0 1 1 6.5 3a4.5 4.5 0 0 0 6.5 6.5z"/></symbol>
   <symbol id="i-ok" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></symbol>
   <symbol id="i-warn" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5 14 13H2z"/><path d="M8 6.5v3"/><path d="M8 11.4v.1"/></symbol>
   <symbol id="i-bad" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="5.5"/><path d="m6 6 4 4m0-4-4 4"/></symbol>
@@ -113,7 +128,7 @@
 
 <template id="states">
   <div class="cell"><p class="cap">1 · Empty</p>
-    <div class="win"><div class="bar"><b>convertr</b></div>
+    <div class="win"><div class="bar"><b>convertr</b><span class="mode" title="Dark mode"><svg width="16" height="16"><use href="#i-moon"/></svg></span></div>
       <div class="body">
         <div class="drop">
           <svg width="30" height="30"><use href="#i-drop"/></svg>
@@ -126,7 +141,7 @@
   </div>
 
   <div class="cell"><p class="cap">2 · Files dropped: pick a target per type</p>
-    <div class="win"><div class="bar"><b>convertr</b></div>
+    <div class="win"><div class="bar"><b>convertr</b><span class="mode" title="Dark mode"><svg width="16" height="16"><use href="#i-moon"/></svg></span></div>
       <div class="body">
         <div class="groups">
           <div class="gh"><span>Type</span><span>Files</span><span>Convert to</span></div>
@@ -147,7 +162,7 @@
   </div>
 
   <div class="cell"><p class="cap">3 · Converting</p>
-    <div class="win"><div class="bar"><b>convertr</b></div>
+    <div class="win"><div class="bar"><b>convertr</b><span class="mode" title="Dark mode"><svg width="16" height="16"><use href="#i-moon"/></svg></span></div>
       <div class="body">
         <div class="prog">
           <div class="big num">23 <span>of 55</span></div>
@@ -165,7 +180,7 @@
   </div>
 
   <div class="cell"><p class="cap">4 · Done</p>
-    <div class="win"><div class="bar"><b>convertr</b></div>
+    <div class="win"><div class="bar"><b>convertr</b><span class="mode" title="Dark mode"><svg width="16" height="16"><use href="#i-moon"/></svg></span></div>
       <div class="body done">
         <div class="big num">52 files converted</div>
         <div class="sub num">in 3 min 12 s</div>
@@ -188,11 +203,14 @@
   </div>
 </template>
 
+<h2>Light</h2>
 <div class="row ink" id="a"></div>
+<h2>Dark (follows Windows; the moon button overrides)</h2>
+<div class="row ink-dark" id="b"></div>
 
 <script>
   const t = document.getElementById("states");
-  for (const id of ["a"]) document.getElementById(id).append(t.content.cloneNode(true));
+  for (const id of ["a", "b"]) document.getElementById(id).append(t.content.cloneNode(true));
 </script>
 </body>
 </html>
