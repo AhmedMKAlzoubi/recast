@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+tests/private/
+*.egg-info
+dist/
+.superpowers/
