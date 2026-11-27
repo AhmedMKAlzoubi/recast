@@ -37,7 +37,7 @@ LANES: dict[str, int] = {
 
 IMAGE_EXTS = ("jpg", "png", "webp", "bmp", "tiff", "gif", "ico", "avif", "heic")
 
-CONVERTER_MODULES: tuple[str, ...] = ("images", "archives", "sheets", "media")
+CONVERTER_MODULES: tuple[str, ...] = ("images", "archives", "sheets", "media", "office")
 
 _ALIASES = {"jpeg": "jpg", "tif": "tiff", "htm": "html", "tgz": "tar.gz", "markdown": "md"}
 _COMPOUND = ("tar.gz", "tar.xz")
