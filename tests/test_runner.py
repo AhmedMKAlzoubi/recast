@@ -1,0 +1,78 @@
+import threading
+
+import pytest
+
+from convertr.paths import Job
+from convertr.registry import Options, Route, register_finalizer
+from convertr.runner import run, write_logs
+
+from . import _conv_helpers as h
+
+
+def job(tmp_path, name, data, fn=h.copy_upper, lane="cpu"):
+    src = tmp_path / f"{name}.in"
+    src.write_bytes(data)
+    return Job((src,), tmp_path / "out" / f"{name}.out", Route("in", "out", fn, lane), tmp_path / "out")
+
+
+def no_temp_left(tmp_path):
+    return not any("~convertr-" in p.name for p in tmp_path.rglob("*"))
+
+
+def test_success_writes_dst_and_no_temp_left(tmp_path):
+    r = run([job(tmp_path, "a", b"hello")], Options())
+    assert (tmp_path / "out" / "a.out").read_bytes() == b"HELLO"
+    assert len(r.done) == 1 and no_temp_left(tmp_path)
+
+
+def test_failure_isolated_and_cleaned(tmp_path):
+    jobs = [job(tmp_path, "a", b"one"), job(tmp_path, "b", b"bad"), job(tmp_path, "c", b"three")]
+    r = run(jobs, Options())
+    assert len(r.done) == 2 and r.failed[0][1] == "ValueError: bad file"
+    assert not (tmp_path / "out" / "b.out").exists() and no_temp_left(tmp_path)
+
+
+def test_zero_byte_input_fails_cleanly(tmp_path):
+    r = run([job(tmp_path, "z", b"")], Options())
+    assert r.failed[0][1] == "ValueError: empty file" and not (tmp_path / "out" / "z.out").exists()
+
+
+def test_existing_dst_appearing_mid_run_is_not_overwritten(tmp_path):
+    j = job(tmp_path, "a", b"new")
+    j.dst.parent.mkdir(parents=True)
+    j.dst.write_bytes(b"theirs")
+    run([j], Options())
+    assert j.dst.read_bytes() == b"theirs" and (tmp_path / "out" / "a (1).out").read_bytes() == b"NEW"
+
+
+def test_cancel_marks_pending_cancelled(tmp_path):
+    cancel = threading.Event()
+    h.SEEN.clear()
+    h.SEEN["cancel"] = cancel
+    jobs = [job(tmp_path, n, b"x", fn=h.thread_job, lane="office") for n in "abc"]
+    r = run(jobs, Options(), cancel=cancel)
+    assert len(r.done) == 1 and len(r.cancelled) == 2
+
+
+def test_events_reported(tmp_path):
+    events = []
+    run([job(tmp_path, "a", b"x")], Options(), on_event=events.append)
+    assert [e.status for e in events] == ["started", "done"]
+
+
+def test_warnings_collected_and_logged(tmp_path):
+    r = run([job(tmp_path, "w", b"warn")], Options())
+    assert r.warnings[0][1] == "looked odd"
+    logs = write_logs(r, [])
+    assert logs == [tmp_path / "out" / "convertr-log.txt"] and "looked odd" in logs[0].read_text("utf-8")
+
+
+def test_no_log_when_clean(tmp_path):
+    assert write_logs(run([job(tmp_path, "a", b"x")], Options()), []) == []
+
+
+def test_finalizer_runs_on_lane_thread(tmp_path, clean_registry):
+    h.SEEN.clear()
+    register_finalizer("office", h.thread_final)
+    run([job(tmp_path, "a", b"x", fn=h.thread_job, lane="office")], Options())
+    assert h.SEEN["final"] == h.SEEN["job"]
