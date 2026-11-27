@@ -229,7 +229,7 @@ class MainWindow(QMainWindow):
         self.cancel_btn.clicked.connect(self.cancel)
         self._foot(page, self.elapsed_label, self.cancel_btn)
         self.timer = QTimer(self, interval=1000)
-        self.timer.timeout.connect(lambda: self.elapsed_label.setText(_elapsed(time.monotonic() - self.t0)))
+        self.timer.timeout.connect(self._refresh_progress)
 
     def _build_done(self) -> None:
         page, body = self._page("done")
@@ -414,18 +414,7 @@ class MainWindow(QMainWindow):
                 for j in plan.jobs:
                     (self.dropped.append((j.sources[0], reason)) if need in j.route.needs else keep.append(j))
                 plan.jobs = keep
-        self.total, self.finished_count, self.t0 = len(plan.jobs), 0, time.monotonic()
-        self._clear_log()
-        self.bar.setRange(0, max(self.total, 1))
-        self.bar.setValue(0)
-        self._update_count()
-        self.cancel_btn.setEnabled(True)
-        self.cancel_btn.setText("Cancel")
-        self.now_label.setText("Loading Docling models (the first run downloads them)…"
-                               if any(j.route.lane == "docling" for j in plan.jobs) else "Starting…")
-        self.elapsed_label.setText("0 s")
-        self.timer.start()
-        self._show("progress")
+        self.prepare_progress(plan.jobs)
         self.thread = QThread(self)
         self.worker = RunWorker(plan.jobs, opts, plan.skipped)
         self.worker.moveToThread(self.thread)
@@ -474,6 +463,56 @@ class MainWindow(QMainWindow):
             self.cancel_btn.setEnabled(False)
             self.cancel_btn.setText("Stopping after current files…")
 
+    def prepare_progress(self, jobs) -> None:
+        self.total, self.finished_count, self.t0 = len(jobs), 0, time.monotonic()
+        self.running: dict[int, dict] = {}
+        self.durations: list[float] = []
+        self._clear_log()
+        self.bar.setRange(0, 1000)
+        self.bar.setValue(0)
+        self._update_count()
+        self.cancel_btn.setEnabled(True)
+        self.cancel_btn.setText("Cancel")
+        self.now_label.setText("Loading Docling models (the first run downloads them)…"
+                               if any(j.route.lane == "docling" for j in jobs) else "Starting…")
+        self.timer.start()
+        self._refresh_progress()
+        self._show("progress")
+
+    def eta_text(self) -> str:
+        """Time left, from the real pace: seconds per page for paged files, files per second for the rest."""
+        now = time.monotonic()
+        left, partial = 0.0, False
+        for r in self.running.values():
+            if r["pages"] and r["first"] and r["pages"][0] > r["first"][1]:
+                d, t = r["pages"]
+                per_page = (now - r["first"][0]) / (d - r["first"][1])
+                left += max((t - d) * per_page - (now - r["last"]), 0)
+            elif self.durations:
+                left += max(sum(self.durations) / len(self.durations) - (now - r["start"]), 0)
+            else:
+                return "estimating time left…"
+        waiting = self.total - self.finished_count - len(self.running)
+        if waiting:
+            if self.finished_count:
+                left += waiting * (now - self.t0) / self.finished_count
+            else:
+                partial = True
+        if left < 45:
+            text = "less than a minute left"
+        elif left < 90:
+            text = "about 1 min left"
+        else:
+            text = f"about {round(left / 60)} min left"
+        return text + (" on this file" if partial else "")
+
+    def _refresh_progress(self) -> None:
+        within = sum(r["pages"][0] / r["pages"][1] for r in self.running.values() if r["pages"])
+        self.bar.setValue(int(1000 * (self.finished_count + within) / max(self.total, 1)))
+        elapsed = _elapsed(time.monotonic() - self.t0)
+        self.elapsed_label.setText(elapsed if not self.running and not self.finished_count
+                                   else f"{elapsed} · {self.eta_text()}")
+
     def _update_count(self) -> None:
         self.count_label.setText(f"{self.finished_count} <span style='font-size:13pt; font-weight:400; "
                                  f"color:{self.tokens['muted']}'>of {self.total}</span>")
@@ -499,13 +538,22 @@ class MainWindow(QMainWindow):
     def _on_event(self, ev) -> None:
         name = ev.job.sources[0].name if len(ev.job.sources) == 1 else f"{len(ev.job.sources)} images"
         arrow = f"{name} → .{ev.job.route.dst}"
+        now, bold = time.monotonic(), f"<b style='color:{self.tokens['ink']}'>{_html(name)}</b>"
         if ev.status == "started":
-            self.now_label.setText(f"Now: <b style='color:{self.tokens['ink']}'>{_html(name)}</b>")
-            return
-        if ev.status in ("done", "failed"):
+            self.running[id(ev.job)] = {"start": now, "pages": None, "first": None, "last": now}
+            self.now_label.setText(f"Now: {bold}")
+        elif ev.status == "progress" and id(ev.job) in self.running:
+            r = self.running[id(ev.job)]
+            r["pages"], r["last"] = ev.progress, now
+            r["first"] = r["first"] or (now, ev.progress[0])  # pace is measured from the first page on
+            self.now_label.setText(f"Now: {bold} · page {ev.progress[0]} of {ev.progress[1]}")
+        elif ev.status in ("done", "failed"):
+            r = self.running.pop(id(ev.job), None)
+            if r:
+                self.durations.append(now - r["start"])
             self.finished_count += 1
-            self.bar.setValue(self.finished_count)
             self._update_count()
+        self._refresh_progress()
         if ev.status == "done":
             self._log("warn" if ev.detail else "ok", arrow + (f" · {ev.detail}" if ev.detail else ""))
         elif ev.status == "failed":
@@ -550,13 +598,18 @@ class MainWindow(QMainWindow):
         self._show("done")
         QApplication.alert(self)  # flash the taskbar if the window is in the background
         self.finished.emit(report)
+        if getattr(self, "close_when_done", False):
+            QTimer.singleShot(0, self.close)
 
     def _open_output(self) -> None:
         if self.report.done:
             os.startfile(self.report.done[0].out_root)  # noqa: S606 — the user's own output folder
 
     def closeEvent(self, e):
-        if self.worker is not None:
-            self.worker.cancel.set()
+        if self.worker is not None:  # finish the files already in progress, then close
+            self.close_when_done = True
+            self.cancel()
+            e.ignore()
+            return
         self.settings.setValue("geometry", self.saveGeometry())
         super().closeEvent(e)

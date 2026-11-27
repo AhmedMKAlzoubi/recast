@@ -23,7 +23,8 @@ From a local checkout: `.\install.ps1 -Source C:\path\to\convertr`
 | From | To |
 |---|---|
 | PDF | Markdown, Word (DOCX) |
-| Word (DOCX, DOC, RTF, ODT) | PDF, Markdown, DOCX |
+| Word (DOCX, RTF, ODT) | PDF, Markdown, DOCX |
+| DOC | PDF, DOCX |
 | PowerPoint (PPTX, PPT, ODP) | PDF; PPTX also to Markdown |
 | Excel (XLSX, XLS, ODS) | PDF; XLSX also to CSV (one file per sheet) |
 | CSV | XLSX |
@@ -46,8 +47,9 @@ From a local checkout: `.\install.ps1 -Source C:\path\to\convertr`
 
 - Output goes next to the original file. A dropped folder is mirrored into `<folder>_converted`. Originals are never changed, and nothing is overwritten: a name that is taken gets ` (1)`.
 - FFmpeg (video, audio) and Pandoc (Markdown and documents) are downloaded the first time they are needed, after asking, and checked against pinned checksums.
-- Word, PowerPoint and Excel conversions use Microsoft Office when it is installed (best layout fidelity), otherwise LibreOffice. The app runs its own hidden copy and never touches documents you have open.
-- Excel can stall exporting to PDF when the default printer is an offline network printer. convertr stops it after 5 minutes and reports that file. Setting **Microsoft Print to PDF** as the default printer avoids it.
+- Word, PowerPoint and Excel conversions use Microsoft Office when it is installed (best layout fidelity), otherwise LibreOffice. Word and Excel run as the app's own hidden copy and never touch documents you have open. PowerPoint only allows one copy, so slides are converted in your PowerPoint if it is open; the app never closes it or your decks.
+- Excel can stall exporting to PDF when the default printer is an offline network printer. convertr stops it after 5 minutes, reports that file, and fails the batch's other Excel files straight away instead of waiting again. Setting **Microsoft Print to PDF** as the default printer avoids it.
+- Long PDFs show progress page by page, with an estimate of the time left.
 - One file failing never stops a batch. Problems are listed at the end and written to `convertr-log.txt`.
 - Light and dark themes follow Windows. The moon/sun button in the top bar switches them.
 

@@ -41,3 +41,10 @@ def test_cp1252_csv_fallback(tmp_path):
     (tmp_path / "w.csv").write_bytes("Temp,±5 °C\n".encode("cp1252"))
     csv_to_xlsx((tmp_path / "w.csv",), tmp_path / "w.xlsx", Options())
     assert list(openpyxl.load_workbook(tmp_path / "w.xlsx").active.values) == [("Temp", "±5 °C")]
+
+
+def test_csv_formula_like_cells_stay_text(tmp_path):
+    (tmp_path / "f.csv").write_text('note\n"=HYPERLINK(""http://x"")"\n', encoding="utf-8")
+    csv_to_xlsx((tmp_path / "f.csv",), tmp_path / "f.xlsx", Options())
+    cell = openpyxl.load_workbook(tmp_path / "f.xlsx").active["A2"]
+    assert cell.data_type == "s" and cell.value.startswith("=HYPERLINK")

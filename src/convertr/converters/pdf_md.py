@@ -5,7 +5,7 @@ import functools
 from pathlib import Path
 from typing import Mapping
 
-from ..registry import Options, converter, ext_of
+from ..registry import Options, converter, ext_of, report_progress
 
 WARNING_LINE = "> ⚠ convertr: this table may be wrong — check page {page}"
 
@@ -27,8 +27,13 @@ def _converter(save_images: bool):
     })
 
 
+def _on_docling_progress(ev) -> None:
+    if getattr(ev, "completed_pages", None) is not None:  # PageCompletedProgress
+        report_progress(ev.completed_pages, ev.total_pages)
+
+
 def convert_document(src: Path, save_images: bool):
-    return _converter(save_images).convert(src).document
+    return _converter(save_images).convert(src, progress_callback=_on_docling_progress).document
 
 
 def render_markdown(doc, opts: Options, flagged: Mapping[str, int], images_dir: Path | None) -> str:
@@ -62,7 +67,8 @@ def render_markdown(doc, opts: Options, flagged: Mapping[str, int], images_dir: 
                 fig_no += 1
                 images_dir.mkdir(parents=True, exist_ok=True)
                 image.save(images_dir / f"fig-{fig_no}.png")
-                text = f"![{caption}]({images_dir.name}/fig-{fig_no}.png)"
+                # <...> keeps the link valid when the file name has spaces
+                text = f"![{caption.replace(']', chr(92) + ']')}](<{images_dir.name}/fig-{fig_no}.png>)"
             else:
                 text = f"[figure: {caption}]" if caption else "[figure]"
             return create_ser_result(text=text, span_source=item)

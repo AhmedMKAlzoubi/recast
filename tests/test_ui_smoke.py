@@ -120,3 +120,46 @@ def test_cancel_returns_to_done_page(tmp_path, settings):
     w.cancel()
     (report,) = wait_for(w.finished, 60000)
     assert len(report.done) + len(report.cancelled) + len(report.failed) == 30 and w.page() == "done"
+
+
+def test_closing_mid_run_waits_for_current_files(tmp_path, settings):
+    from PySide6.QtWidgets import QApplication
+
+    from convertr.ui.main_window import MainWindow
+
+    for i in range(30):
+        make_png(tmp_path / f"{i}.png")
+    w = MainWindow(settings)
+    w.show()
+    w.add_paths([tmp_path])
+    w.set_target("png", "bmp")
+    w.start()
+    w.close()
+    assert w.isVisible()  # close waits for the files already being converted
+    wait_for(w.finished, 60000)
+    QApplication.processEvents()
+    assert not w.isVisible()
+    out = tmp_path.parent / f"{tmp_path.name}_converted"
+    assert not any(p.name.startswith("~convertr-") for d in (tmp_path, out) for p in d.rglob("*"))
+
+
+def test_page_progress_and_eta(tmp_path, settings, monkeypatch):
+    from convertr.paths import Job
+    from convertr.registry import Route
+    from convertr.runner import Event
+    from convertr.ui import main_window as mw
+
+    clock = [100.0]
+    monkeypatch.setattr(mw.time, "monotonic", lambda: clock[0])
+    w = mw.MainWindow(settings)
+    jobs = [Job((tmp_path / f"{n}.pdf",), tmp_path / f"{n}.md", Route("pdf", "md", print, "docling"), tmp_path)
+            for n in ("big datasheet", "second")]
+    w.prepare_progress(jobs)
+    w._on_event(Event(jobs[0], "started"))
+    clock[0] = 110.0
+    w._on_event(Event(jobs[0], "progress", progress=(1, 100)))  # first page: includes model loading
+    clock[0] = 130.0
+    w._on_event(Event(jobs[0], "progress", progress=(21, 100)))  # 20 pages in 20 s -> 1 s/page
+    assert "page 21 of 100" in w.now_label.text()
+    assert 0.09 < w.bar.value() / w.bar.maximum() < 0.12  # 21% of 1 of 2 files
+    assert "about 1 min" in w.eta_text()  # 79 pages at 1 s/page; second file unknown yet

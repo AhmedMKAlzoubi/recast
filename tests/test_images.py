@@ -101,3 +101,23 @@ def test_tall_image_to_docx_fits_height(tmp_path):
     d = docx.Document(tmp_path / "tall.docx")
     s = d.sections[0]
     assert d.inline_shapes[0].height <= s.page_height - s.top_margin - s.bottom_margin
+
+
+def multipage_tiff(path):
+    frames = [Image.new("RGB", (40, 20), c) for c in ("red", "green", "blue")]
+    frames[0].save(path, save_all=True, append_images=frames[1:])
+    return path
+
+
+def test_multipage_tiff_to_pdf_keeps_pages(tmp_path):
+    import pypdfium2 as pdfium
+
+    images.images_to_pdf((multipage_tiff(tmp_path / "scan.tiff"),), tmp_path / "scan.pdf", O)
+    assert len(pdfium.PdfDocument(tmp_path / "scan.pdf")) == 3
+
+
+def test_multipage_tiff_to_docx_keeps_pages(tmp_path):
+    import docx
+
+    images.images_to_docx((multipage_tiff(tmp_path / "scan.tiff"),), tmp_path / "scan.docx", O)
+    assert len(docx.Document(tmp_path / "scan.docx").inline_shapes) == 3

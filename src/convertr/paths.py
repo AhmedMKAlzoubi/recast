@@ -80,7 +80,7 @@ def plan_jobs(inputs: Sequence[Path], targets: Mapping[str, str], opts: Options)
         elif opts.combine_images and dst_ext == "pdf" and src in IMAGE_EXTS:
             combined[(out_dir, out_root)].append(f)
         else:
-            stem = f.name[: -len(src) - 1] if src in ("tar.gz", "tar.xz") else f.stem
+            stem = f.name[: -len(src) - 1] if f.name.lower().endswith("." + src) else f.stem
             plan.jobs.append(Job((f,), unique_path(out_dir / f"{stem}.{dst_ext}", taken), r, out_root))
     for (out_dir, out_root), files in combined.items():
         files.sort(key=natural_key)

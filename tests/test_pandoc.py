@@ -74,3 +74,9 @@ def test_md_to_pdf(tmp_path, pandoc):
     pandoc.md_to_pdf((tmp_path / "n.md",), tmp_path / "n.pdf", Options())
     text = "".join(p.get_textpage().get_text_range() for p in pdfium.PdfDocument(tmp_path / "n.pdf"))
     assert "Pinout Heading" in text
+
+
+def test_md_to_rtf_is_a_complete_document(tmp_path, pandoc):
+    (tmp_path / "n.md").write_text("# Title\n\nBody\n", encoding="utf-8")
+    pandoc.pandoc_convert((tmp_path / "n.md",), tmp_path / "n.rtf", Options())
+    assert (tmp_path / "n.rtf").read_text("utf-8", errors="replace").startswith("{\\rtf1")

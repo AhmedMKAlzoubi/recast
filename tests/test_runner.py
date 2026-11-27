@@ -34,7 +34,7 @@ def test_failure_isolated_and_cleaned(tmp_path):
 
 def test_zero_byte_input_fails_cleanly(tmp_path):
     r = run([job(tmp_path, "z", b"")], Options())
-    assert r.failed[0][1] == "ValueError: empty file" and not (tmp_path / "out" / "z.out").exists()
+    assert r.failed[0][1] == "ValueError: empty file (0 bytes): z.in" and not (tmp_path / "out" / "z.out").exists()
 
 
 def test_existing_dst_appearing_mid_run_is_not_overwritten(tmp_path):
@@ -87,3 +87,21 @@ def test_worker_crash_does_not_lose_jobs(tmp_path):
     r = run(jobs, Options())
     assert len(r.done) + len(r.failed) == total
     assert any("crashed" in reason for _, reason in r.failed) and len(r.done) >= 1
+    assert no_temp_left(tmp_path)  # the crashed worker's temp folder is cleaned up too
+
+
+def test_zero_byte_source_fails_without_converting(tmp_path):
+    r = run([job(tmp_path, "e", b"", fn=h.thread_job, lane="office")], Options())
+    assert r.failed and "empty" in r.failed[0][1] and not (tmp_path / "out" / "e.out").exists()
+
+
+def test_page_progress_reaches_on_event(tmp_path):
+    events = []
+    run([job(tmp_path, "p", b"x", fn=h.paged_job, lane="docling")], Options(), on_event=events.append)
+    assert [e.progress for e in events if e.status == "progress"] == [(1, 3), (2, 3), (3, 3)]
+
+
+def test_report_progress_outside_a_run_is_harmless():
+    from convertr.registry import report_progress
+
+    report_progress(1, 2)  # no hook set: nothing happens

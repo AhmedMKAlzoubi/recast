@@ -13,14 +13,15 @@ from typing import Callable, Literal, Sequence
 from uuid import uuid4
 
 from .paths import Job, unique_path
-from .registry import LANES, Options, finalizers, load_all
+from .registry import LANES, Options, finalizers, load_all, set_progress_hook
 
 
 @dataclass(frozen=True)
 class Event:
     job: Job
-    status: Literal["started", "done", "failed", "cancelled"]
+    status: Literal["started", "progress", "done", "failed", "cancelled"]
     detail: str = ""
+    progress: tuple[int, int] | None = None  # (done, total) units within this job, e.g. pages
 
 
 @dataclass
@@ -31,10 +32,18 @@ class Report:
     cancelled: list[Job] = field(default_factory=list)
 
 
-def _execute(job: Job, opts: Options) -> list[str]:
+def _temp_dir(job: Job, token: str) -> Path:
+    return job.dst.parent / f"~convertr-{token}"
+
+
+def _execute(job: Job, opts: Options, hook=None, token: str | None = None) -> list[str]:
     """Convert into a private temp folder, then move results next to the real destination."""
+    set_progress_hook(hook)
+    empty = [s.name for s in job.sources if s.stat().st_size == 0]
+    if empty:
+        raise ValueError(f"empty file (0 bytes): {', '.join(empty)}")
     job.dst.parent.mkdir(parents=True, exist_ok=True)
-    tmp_dir = job.dst.parent / f"~convertr-{uuid4().hex[:8]}"
+    tmp_dir = _temp_dir(job, token or uuid4().hex[:8])  # the runner picks the name so it can clean up after a crash
     tmp_dir.mkdir()
     try:
         warnings = job.route.fn(job.sources, tmp_dir / job.dst.name, opts) or []
@@ -48,6 +57,7 @@ def _execute(job: Job, opts: Options) -> list[str]:
             entry.rename(target)
         return list(warnings)
     finally:
+        set_progress_hook(None)
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
@@ -63,6 +73,8 @@ def run(
     for j in jobs:
         by_lane[j.route.lane].append(j)
 
+    tokens: dict[int, str] = {}
+
     def fail(job: Job, reason: str) -> None:
         with lock:
             report.failed.append((job, reason))
@@ -74,6 +86,7 @@ def run(
             warnings = fut.result()
         except BrokenProcessPool:
             fail(job, "worker process crashed (this file or one converted alongside it)")
+            shutil.rmtree(_temp_dir(job, tokens.pop(id(job), "")), ignore_errors=True)
             return True
         except BaseException as e:  # noqa: BLE001 — any failure is that file's failure
             fail(job, f"{type(e).__name__}: {e}")
@@ -112,11 +125,14 @@ def run(
                     on_event(Event(job, "cancelled"))
                     continue
                 on_event(Event(job, "started"))
+                # page-level progress only from thread lanes (a callback can't cross into a worker process)
+                hook = None if lane == "cpu" else (lambda d, t, j=job: on_event(Event(j, "progress", progress=(d, t))))
+                token = tokens[id(job)] = uuid4().hex[:8]
                 try:
-                    inflight[ex.submit(_execute, job, opts)] = job
+                    inflight[ex.submit(_execute, job, opts, hook, token)] = job
                 except BrokenProcessPool:
                     ex = new_pool()
-                    inflight[ex.submit(_execute, job, opts)] = job
+                    inflight[ex.submit(_execute, job, opts, hook, token)] = job
             while inflight:
                 settle(wait(inflight, return_when=FIRST_COMPLETED).done)
             for fin in finalizers(lane):

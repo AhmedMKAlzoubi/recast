@@ -86,3 +86,31 @@ def test_real_pinned_downloads(tmp_path, monkeypatch):
         exe = tools.download_tool(name)
         assert subprocess.run([str(exe), flag], capture_output=True).returncode == 0
     assert (tmp_path / "ffprobe.exe").exists()
+
+
+def test_download_uses_timeout_and_atomic_extract(fake_pin, monkeypatch):
+    seen = {}
+    real = tools.urllib.request.urlopen
+
+    def spy(url, *a, **kw):
+        seen.update(kw)
+        return real(url)
+
+    monkeypatch.setattr(tools.urllib.request, "urlopen", spy)
+    exe = tools.download_tool("pandoc")
+    assert seen.get("timeout") and exe.read_bytes() == b"exe-bytes"
+    assert [p.name for p in exe.parent.iterdir()] == ["pandoc.exe"]  # no half-written temp left beside it
+
+
+def test_office_backend_is_rechecked(monkeypatch):
+    calls = []
+    monkeypatch.setattr(tools, "soffice_path", lambda: calls.append(1) or None)
+    import winreg
+
+    def no_word(*a, **k):
+        raise OSError
+
+    monkeypatch.setattr(winreg, "OpenKey", no_word)
+    tools.office_backend()
+    tools.office_backend()
+    assert len(calls) == 2  # not cached: a fresh LibreOffice install is seen without restarting

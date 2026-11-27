@@ -87,3 +87,11 @@ def test_unique_path_reserves(tmp_path):
     a = unique_path(tmp_path / "x.pdf", taken)
     b = unique_path(tmp_path / "x.pdf", taken)
     assert (a.name, b.name) == ("x.pdf", "x (1).pdf")
+
+
+def test_tgz_and_upper_tar_gz_output_names(tmp_path, clean_registry):
+    converter(["tar.gz"], ["zip"], lane="cpu")(lambda s, d, o: [])
+    for name in ["backup.tgz", "a.tgz", "Logs.TAR.GZ"]:
+        (tmp_path / name).write_bytes(b"x")
+    p = plan([tmp_path], {"tar.gz": "zip"})
+    assert sorted(j.dst.name for j in p.jobs) == ["Logs.zip", "a.zip", "backup.zip"]

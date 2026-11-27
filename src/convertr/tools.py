@@ -1,7 +1,6 @@
 """External tools: FFmpeg and Pandoc (downloaded on first use), Office / LibreOffice detection."""
 from __future__ import annotations
 
-import functools
 import hashlib
 import os
 import shutil
@@ -57,7 +56,7 @@ def download_tool(name: str, progress: Callable[[int, int], None] | None = None)
     with tempfile.TemporaryDirectory(dir=BIN_DIR.parent) as tmp:
         zpath = Path(tmp) / "dl.zip"
         digest, done = hashlib.sha256(), 0
-        with urllib.request.urlopen(pin.url) as r, zpath.open("wb") as f:
+        with urllib.request.urlopen(pin.url, timeout=60) as r, zpath.open("wb") as f:
             while chunk := r.read(1 << 20):
                 f.write(chunk)
                 digest.update(chunk)
@@ -72,12 +71,13 @@ def download_tool(name: str, progress: Callable[[int, int], None] | None = None)
             for member in z.namelist():
                 base = member.rpartition("/")[2]
                 if base in wanted and member.rpartition("/")[0] == folder:
-                    with z.open(member) as src, (BIN_DIR / base).open("wb") as dst:
+                    staged = Path(tmp) / base
+                    with z.open(member) as src, staged.open("wb") as dst:
                         shutil.copyfileobj(src, dst)
+                    os.replace(staged, BIN_DIR / base)  # an interrupted extract never leaves a broken exe
     return BIN_DIR / Path(pin.exe).name
 
 
-@functools.cache
 def office_backend() -> Literal["msoffice", "libreoffice"] | None:
     try:
         import winreg

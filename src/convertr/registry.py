@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib
 import os
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable
@@ -89,3 +90,17 @@ def finalizers(lane: str) -> list[Callable[[], None]]:
 def load_all() -> None:
     for name in CONVERTER_MODULES:
         importlib.import_module(f"convertr.converters.{name}")
+
+
+_progress = threading.local()
+
+
+def set_progress_hook(hook: Callable[[int, int], None] | None) -> None:
+    """The runner sets this around each job on thread lanes; converters call report_progress."""
+    _progress.hook = hook
+
+
+def report_progress(done: int, total: int) -> None:
+    hook = getattr(_progress, "hook", None)
+    if hook is not None:
+        hook(done, total)

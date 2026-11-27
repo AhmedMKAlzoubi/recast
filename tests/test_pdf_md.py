@@ -88,7 +88,7 @@ def test_figure_placeholder(md):
 def test_save_images(tmp_path):
     from convertr.converters.pdf_md import to_markdown
 
-    out = tmp_path / "ds.md"
+    out = tmp_path / "XC-42 data sheet.md"  # spaces in the name, like most real datasheets
     to_markdown((FIX / "synthetic_datasheet.pdf",), out, Options(save_images=True))
-    assert (tmp_path / "ds_images" / "fig-1.png").exists()
-    assert f"![{ANSWERS['figure_caption']}](ds_images/fig-1.png)" in out.read_text("utf-8")
+    assert (tmp_path / "XC-42 data sheet_images" / "fig-1.png").exists()
+    assert f"![{ANSWERS['figure_caption']}](<XC-42 data sheet_images/fig-1.png>)" in out.read_text("utf-8")

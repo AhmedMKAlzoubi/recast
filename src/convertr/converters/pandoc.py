@@ -35,8 +35,10 @@ def pandoc_convert(srcs: tuple[Path, ...], dst: Path, opts: Options) -> list[str
         args.append("--wrap=none")
         # relative media folder so links in the Markdown stay portable
         args.append(f"--extract-media={dst.stem}_images" if opts.save_images else f"--lua-filter={_LUA}")
-    elif o == "html":
-        args += ["--standalone", f"--metadata=pagetitle:{src.stem}"]
+    else:
+        args.append("--standalone")  # RTF and HTML are fragments without it
+        if o == "html":
+            args.append(f"--metadata=pagetitle:{src.stem}")
     _pandoc(args, cwd=dst.parent)
     return []
 

@@ -36,3 +36,12 @@ def crash_or_copy(srcs, dst: Path, opts):
         os._exit(1)  # simulate a converter library crashing its worker process
     dst.write_bytes(b"ok")
     return []
+
+
+def paged_job(srcs, dst: Path, opts):
+    from convertr.registry import report_progress
+
+    for page in (1, 2, 3):
+        report_progress(page, 3)
+    dst.write_bytes(b"ok")
+    return []

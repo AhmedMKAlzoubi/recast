@@ -50,7 +50,9 @@ def csv_to_xlsx(srcs: tuple[Path, ...], dst: Path, opts: Options) -> list[str]:
         text = raw.decode("cp1252")
     wb = openpyxl.Workbook()
     ws = wb.active
-    for row in csv.reader(io.StringIO(text, newline="")):
-        ws.append(row)  # kept as text: no guessing that would drop leading zeros like "007"
+    for r, row in enumerate(csv.reader(io.StringIO(text, newline="")), start=1):
+        for c, value in enumerate(row, start=1):
+            cell = ws.cell(r, c, value)  # kept as text: no guessing that would drop leading zeros like "007"
+            cell.data_type = "s"  # and "=..." stays text, never a live formula
     wb.save(dst)
     return []

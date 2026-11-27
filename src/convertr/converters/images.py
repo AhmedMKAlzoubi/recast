@@ -42,6 +42,16 @@ def _upright(path: Path):
         return ImageOps.exif_transpose(im)
 
 
+def _pages(path: Path) -> list:
+    """Every page of a multi-page TIFF; one upright image for everything else."""
+    from PIL import ImageOps, ImageSequence
+
+    if ext_of(path) != "tiff":
+        return [_upright(path)]
+    with _open(path) as im:
+        return [ImageOps.exif_transpose(f.copy()) for f in ImageSequence.Iterator(im)]
+
+
 @converter(IMAGE_EXTS, TARGETS, lane="cpu")
 def convert_image(srcs: tuple[Path, ...], dst: Path, opts: Options) -> list[str]:
     from PIL import ImageOps, ImageSequence, features
@@ -82,13 +92,13 @@ def images_to_pdf(srcs: tuple[Path, ...], dst: Path, opts: Options) -> list[str]
 
     parts: list = []
     for src in srcs:
-        img = _upright(src)
-        if ext_of(src) == "jpg" and img.getexif().get(0x0112, 1) == 1:
+        if ext_of(src) == "jpg" and _upright(src).getexif().get(0x0112, 1) == 1:
             parts.append(src.read_bytes())  # lossless embed of the original JPEG
             continue
-        buf = io.BytesIO()
-        (_flatten(img) if img.mode != "RGB" else img).save(buf, "PNG")
-        parts.append(buf.getvalue())
+        for img in _pages(src):
+            buf = io.BytesIO()
+            (_flatten(img) if img.mode != "RGB" else img).save(buf, "PNG")
+            parts.append(buf.getvalue())
     dst.write_bytes(img2pdf.convert(parts))
     return []
 
@@ -102,8 +112,8 @@ def images_to_docx(srcs: tuple[Path, ...], dst: Path, opts: Options) -> list[str
     s = d.sections[0]
     usable_w = s.page_width - s.left_margin - s.right_margin
     usable_h = int((s.page_height - s.top_margin - s.bottom_margin) * 0.95)  # room for paragraph spacing
-    for i, src in enumerate(srcs):
-        img = _upright(src)
+    pages = [img for src in srcs for img in _pages(src)]
+    for i, img in enumerate(pages):
         buf = io.BytesIO()
         (_flatten(img) if img.mode not in ("RGB", "L") else img).save(buf, "PNG")
         buf.seek(0)
