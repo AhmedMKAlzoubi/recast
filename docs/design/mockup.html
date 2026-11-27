@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>convertr — window mockup</title>
+<style>
+  /* Tokens. Paper white + rose gold */
+  .paper {
+    --bg: #FAF7F2; --surface: #FFFFFF; --ink: #2B2522; --muted: #6B625C; --line: #E7E0D8;
+    --accent: #9E5A63; --on-accent: #FFFFFF; --accent-soft: #F4E9E7; --warn: #8A5A12; --bad: #9B2C2C;
+  }
+  /* Black + silver */
+  .black {
+    --bg: #0F1011; --surface: #17181A; --ink: #E8E9EB; --muted: #A3A7AD; --line: #2A2C2F;
+    --accent: #C9CDD2; --on-accent: #111214; --accent-soft: #23252A; --warn: #E0B05C; --bad: #F08A8A;
+  }
+  :root { --r: 12px; --pad: 20px; --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+
+  body { margin: 0; padding: 40px; background: #E9E6E1; font-family: var(--font); color: #2B2522; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0 0 6px; }
+  .intro { max-width: 70ch; color: #5A524C; margin: 0 0 32px; line-height: 1.5; text-wrap: pretty; }
+  h2 { font-size: 15px; font-weight: 600; margin: 40px 0 14px; }
+  .row { display: grid; grid-template-columns: repeat(2, 560px); gap: 28px; }
+  .cap { font-size: 12.5px; color: #5A524C; margin: 0 0 8px; }
+
+  /* The window */
+  .win { width: 560px; height: 420px; background: var(--bg); color: var(--ink); border-radius: 10px;
+         box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 8px 24px rgba(0,0,0,.08); display: flex; flex-direction: column;
+         overflow: hidden; font-size: 13.5px; }
+  .bar { height: 36px; display: flex; align-items: center; padding: 0 16px; font-size: 12.5px; color: var(--muted);
+         border-bottom: 1px solid var(--line); }
+  .bar b { color: var(--ink); font-weight: 600; margin-right: auto; letter-spacing: .01em; }
+  .body { flex: 1; padding: var(--pad); display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .foot { padding: 14px var(--pad); border-top: 1px solid var(--line); display: flex; align-items: center; gap: 10px; }
+  .foot .note { color: var(--muted); font-size: 12.5px; margin-right: auto; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  .btn { font: inherit; border-radius: 8px; padding: 8px 14px; border: 1px solid var(--line); background: var(--surface);
+         color: var(--ink); cursor: pointer; }
+  .btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; padding: 8px 18px; }
+  .btn:active { transform: scale(.97); }
+
+  /* 1. Empty */
+  .drop { flex: 1; border: 1.5px dashed var(--muted); border-radius: var(--r); display: grid; place-content: center;
+          text-align: center; gap: 10px; background: var(--surface); }
+  .drop.hover { border-color: var(--accent); background: var(--accent-soft); }
+  .drop svg { margin: 0 auto; color: var(--muted); }
+  .drop .big { font-size: 17px; font-weight: 600; }
+  .drop .small { color: var(--muted); }
+  .drop .btns { display: flex; gap: 8px; justify-content: center; margin-top: 6px; }
+
+  /* 2. Files dropped */
+  .groups { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+  .g { display: grid; grid-template-columns: 54px 1fr auto auto; align-items: center; gap: 10px; padding: 9px 12px;
+       border-top: 1px solid var(--line); }
+  .g:first-child { border-top: 0; }
+  .ext { font-family: "Cascadia Mono", Consolas, monospace; font-size: 12px; font-weight: 600; letter-spacing: .02em; }
+  .g .count { color: var(--muted); }
+  .arrow { color: var(--muted); }
+  .sel { border: 1px solid var(--line); border-radius: 7px; padding: 5px 10px; min-width: 112px; display: flex;
+         justify-content: space-between; gap: 8px; background: var(--bg); }
+  .sel::after { content: "⌄"; color: var(--muted); }
+  .g.no { color: var(--muted); grid-template-columns: 54px 1fr; }
+  .opts { display: grid; gap: 7px; padding: 0 2px; }
+  .opt { display: flex; gap: 9px; align-items: baseline; }
+  .box { width: 14px; height: 14px; border: 1.5px solid var(--muted); border-radius: 4px; flex: none; transform: translateY(2px); }
+  .box.on { background: var(--accent); border-color: var(--accent); box-shadow: inset 0 0 0 2.5px var(--surface); }
+  .opt small { color: var(--muted); }
+
+  /* 3. Converting */
+  .prog { display: grid; gap: 10px; padding-top: 18px; }
+  .prog .big { font-size: 28px; font-weight: 600; }
+  .prog .big span { color: var(--muted); font-weight: 400; font-size: 18px; }
+  .track { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+  .track i { display: block; height: 100%; width: 42%; background: var(--accent); }
+  .now { color: var(--muted); }
+  .now b { color: var(--ink); font-weight: 500; }
+  .log { margin-top: 8px; display: grid; gap: 6px; font-size: 12.5px; }
+  .log div { display: flex; gap: 8px; align-items: center; color: var(--muted); }
+  .log svg { flex: none; }
+  .ok { color: var(--accent); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+
+  /* 4. Done */
+  .done .big { font-size: 28px; font-weight: 600; margin-top: 6px; }
+  .done .sub { color: var(--muted); margin-top: -8px; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--surface); border: 1px solid var(--line);
+           border-radius: var(--r); }
+  .stats div { padding: 10px 12px; border-left: 1px solid var(--line); }
+  .stats div:first-child { border-left: 0; }
+  .stats b { display: block; font-size: 18px; font-weight: 600; }
+  .stats span { color: var(--muted); font-size: 12px; }
+  .issues { display: grid; gap: 8px; font-size: 12.5px; }
+  .issue { display: grid; grid-template-columns: 16px 1fr; gap: 8px; }
+  .issue p { margin: 0; color: var(--muted); line-height: 1.4; }
+  .issue p b { color: var(--ink); font-weight: 500; }
+</style>
+</head>
+<body>
+<h1>convertr: window mockup</h1>
+<p class="intro">Four states of the one window, shown in both palettes. One accent colour, used only for the main
+button, progress and success marks. Pick a palette, or tell me what to change.</p>
+
+<!-- Reusable icons: one line set, 1.5 stroke -->
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-drop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5 14 13H2z"/><path d="M8 6.5v3"/><path d="M8 11.4v.1"/></symbol>
+  <symbol id="i-bad" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="5.5"/><path d="m6 6 4 4m0-4-4 4"/></symbol>
+</svg>
+
+<template id="states">
+  <div class="cell"><p class="cap">1 · Empty</p>
+    <div class="win"><div class="bar"><b>convertr</b></div>
+      <div class="body">
+        <div class="drop">
+          <svg width="30" height="30"><use href="#i-drop"/></svg>
+          <div class="big">Drop files or folders</div>
+          <div class="small">Documents, PDFs, images, video, audio, archives</div>
+          <div class="btns"><button class="btn">Add files</button><button class="btn">Add folder</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="cell"><p class="cap">2 · Files dropped: pick a target per type</p>
+    <div class="win"><div class="bar"><b>convertr</b></div>
+      <div class="body">
+        <div class="groups">
+          <div class="g"><span class="ext">PDF</span><span class="count num">12 files</span><span class="arrow">→</span><span class="sel">Markdown</span></div>
+          <div class="g"><span class="ext">DOCX</span><span class="count num">3 files</span><span class="arrow">→</span><span class="sel">PDF</span></div>
+          <div class="g"><span class="ext">PNG</span><span class="count num">40 files</span><span class="arrow">→</span><span class="sel">PDF</span></div>
+          <div class="g no"><span class="ext">.kicad</span><span class="num">2 files can't be converted and will be skipped</span></div>
+        </div>
+        <div class="opts">
+          <div class="opt"><span class="box on"></span><span>Combine the PNGs in each folder into one PDF</span></div>
+          <div class="opt"><span class="box"></span><span>Verify tables <small>· flags PDF tables that may be wrong</small></span></div>
+          <div class="opt"><span class="box"></span><span>Save images from PDFs <small>· off keeps the Markdown small</small></span></div>
+        </div>
+      </div>
+      <div class="foot"><span class="note">Saved next to each file; folders go to <i>name</i>_converted</span>
+        <button class="btn">Clear</button><button class="btn primary num">Convert 55 files</button></div>
+    </div>
+  </div>
+
+  <div class="cell"><p class="cap">3 · Converting</p>
+    <div class="win"><div class="bar"><b>convertr</b></div>
+      <div class="body">
+        <div class="prog">
+          <div class="big num">23 <span>of 55</span></div>
+          <div class="track"><i></i></div>
+          <div class="now">Now: <b>ESP32-S3 datasheet.pdf</b></div>
+        </div>
+        <div class="log">
+          <div><svg class="ok" width="16" height="16"><use href="#i-ok"/></svg>STM32G0 reference manual.pdf → .md</div>
+          <div><svg class="ok" width="16" height="16"><use href="#i-ok"/></svg>Power stage notes.docx → .pdf</div>
+          <div><svg class="warn" width="16" height="16"><use href="#i-warn"/></svg>TPS62130 datasheet.pdf → .md · 1 table to check</div>
+        </div>
+      </div>
+      <div class="foot"><span class="note num">1 min 20 s</span><button class="btn">Cancel</button></div>
+    </div>
+  </div>
+
+  <div class="cell"><p class="cap">4 · Done</p>
+    <div class="win"><div class="bar"><b>convertr</b></div>
+      <div class="body done">
+        <div class="big num">52 files converted</div>
+        <div class="sub num">in 3 min 12 s</div>
+        <div class="stats num">
+          <div><b>52</b><span>Converted</span></div>
+          <div><b>1</b><span>Failed</span></div>
+          <div><b>2</b><span>To check</span></div>
+          <div><b>2</b><span>Skipped</span></div>
+        </div>
+        <div class="issues">
+          <div class="issue"><svg class="bad" width="16" height="16"><use href="#i-bad"/></svg>
+            <p><b>BOM rev B.xlsx</b> · Excel did not finish and was stopped. Setting "Microsoft Print to PDF" as the default printer usually fixes it.</p></div>
+          <div class="issue"><svg class="warn" width="16" height="16"><use href="#i-warn"/></svg>
+            <p><b>TPS62130 datasheet.pdf</b> · table on page 14 may be wrong</p></div>
+        </div>
+      </div>
+      <div class="foot"><span class="note">Details in convertr-log.txt</span>
+        <button class="btn">Convert more</button><button class="btn primary">Open output folder</button></div>
+    </div>
+  </div>
+</template>
+
+<h2>A · Paper white + rose gold</h2>
+<div class="row paper" id="a"></div>
+<h2>B · Black + silver</h2>
+<div class="row black" id="b"></div>
+
+<script>
+  const t = document.getElementById("states");
+  for (const id of ["a", "b"]) document.getElementById(id).append(t.content.cloneNode(true));
+</script>
+</body>
+</html>
