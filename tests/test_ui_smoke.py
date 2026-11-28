@@ -279,3 +279,15 @@ def test_forwarded_paths_wait_while_converting(tmp_path, settings):
 
     QApplication.processEvents()
     assert w.page() == "dropped" and w.paths == [later]
+
+
+def test_saved_position_off_screen_comes_back(settings):
+    from PySide6.QtCore import QPoint, QRect
+    from PySide6.QtGui import QGuiApplication
+
+    from recast.ui.main_window import MainWindow
+
+    settings.setValue("pos", QPoint(-20000, -20000))  # e.g. a second monitor that was unplugged
+    w = MainWindow(settings)
+    visible = any(s.availableGeometry().intersects(QRect(w.pos(), w.size())) for s in QGuiApplication.screens())
+    assert visible

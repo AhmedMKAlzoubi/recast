@@ -107,6 +107,7 @@ def read_markdown(path: str, pages: str | None = None) -> str:
 
 def _server():
     import anyio
+    import anyio.lowlevel
     from mcp.server.mcpserver import MCPServer
 
     server = MCPServer("Recast", instructions=(
@@ -119,9 +120,15 @@ def _server():
     @server.tool(name="convert", description=convert.__doc__)
     async def convert_tool(paths: list[str], target: str, pages: str | None = None, verify_tables: bool = False,
                            save_images: bool = False, split_tokens: int = 0, ctx: Context | None = None) -> dict:
+        loop = anyio.lowlevel.current_token()  # progress comes from the runner's own threads, not anyio's
+
         def progress(done: int, total: int) -> None:
-            if ctx is not None:
-                anyio.from_thread.run(ctx.report_progress, done, total)
+            if ctx is None:
+                return
+            try:
+                anyio.from_thread.run(ctx.report_progress, done, total, token=loop)
+            except Exception:  # noqa: BLE001 — a lost progress note must never fail a conversion
+                pass
 
         return await anyio.to_thread.run_sync(
             lambda: convert(paths, target, pages, verify_tables, save_images, split_tokens, progress))

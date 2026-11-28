@@ -72,6 +72,13 @@ def run(
 ) -> Report:
     report, lock = Report(), threading.Lock()
     cancel = cancel or threading.Event()
+    listener = on_event
+
+    def on_event(ev: Event) -> None:  # noqa: F811 — a broken listener must never fail the batch
+        try:
+            listener(ev)
+        except Exception:  # noqa: BLE001
+            pass
     by_lane: dict[str, list[Job]] = defaultdict(list)
     for j in jobs:
         by_lane[j.route.lane].append(j)

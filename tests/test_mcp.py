@@ -89,3 +89,29 @@ def test_stdio_server_lists_and_calls_tools(tmp_path):
     names, res = anyio.run(go)
     assert {"list_targets", "convert", "read_markdown"} <= names and not res.is_error
     assert (tmp_path / "a.jpg").exists()
+
+
+@pytest.mark.slow
+def test_stdio_convert_of_several_files_with_progress(tmp_path):
+    import anyio
+    from mcp import ClientSession
+    from mcp.client.stdio import StdioServerParameters, stdio_client
+
+    for i in range(3):
+        png(tmp_path / f"{i}.png")
+    seen = []
+
+    async def go():
+        params = StdioServerParameters(command=sys.executable, args=["-m", "recast.mcp_server"])
+        async with stdio_client(params) as (r, w), ClientSession(r, w) as s:
+            await s.initialize()
+
+            async def on_progress(progress, total, message):
+                seen.append((progress, total))
+
+            return await s.call_tool("convert", {"paths": [str(tmp_path)], "target": "jpg"},
+                                     progress_callback=on_progress)
+
+    res = anyio.run(go)
+    assert not res.is_error and all((tmp_path.parent / f"{tmp_path.name}_converted" / f"{i}.jpg").exists() for i in range(3))
+    assert seen and seen[-1] == (3, 3)

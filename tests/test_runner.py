@@ -123,3 +123,12 @@ def test_outputs_recorded_when_a_converter_writes_several_files(tmp_path):
     report = run([job], Options())
     assert report.done == [job] and sorted(p.name for p in report.outputs[job.dst]) == [
         "a (part 1 of 2).md", "a (part 2 of 2).md"]
+
+
+def test_a_failing_event_callback_never_fails_jobs(tmp_path):
+    def boom(ev):
+        raise RuntimeError("listener broke")
+
+    jobs = [job(tmp_path, f"f{i}", b"x", fn=h.thread_job, lane="office") for i in range(3)]
+    r = run(jobs, Options(), on_event=boom)
+    assert len(r.done) == 3 and r.failed == []

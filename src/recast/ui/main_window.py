@@ -102,8 +102,7 @@ class MainWindow(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAcceptDrops(True)
         self.setFixedSize(SIZE, SIZE)
-        if (pos := self.settings.value("pos")) is not None:
-            self.move(pos)
+        self._restore_position()
 
         self.flower = Flower(self)
         self.flower.setGeometry(0, 0, SIZE, SIZE)
@@ -139,6 +138,15 @@ class MainWindow(QWidget):
         self._show("empty")
         QGuiApplication.styleHints().colorSchemeChanged.connect(lambda *_: self.apply_theme())
         self.apply_theme()
+
+    def _restore_position(self) -> None:
+        """Back where it was, unless that spot is off every screen now (no title bar to drag it back with)."""
+        pos = self.settings.value("pos")
+        if pos is not None and any(s.availableGeometry().intersects(QRect(pos, self.size()).adjusted(60, 60, -60, -60))
+                                   for s in QGuiApplication.screens()):
+            self.move(pos)
+        elif screen := QGuiApplication.primaryScreen():
+            self.move(screen.availableGeometry().center() - self.rect().center())
 
     # ---------- theme ----------
     def theme(self) -> str:
