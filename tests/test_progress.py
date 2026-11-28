@@ -58,3 +58,16 @@ def test_progress_moves_while_models_load(tmp_path, settings):
     p.on_event(Event(job, "done"))
     assert p.counts == (1, 1) and p.recent[0] == ("ok", "synthetic_datasheet.pdf → .md")
     assert abs(Progress(settings)._pace() - 5.0) < 0.01  # the measured pace is remembered
+
+
+def test_files_that_finish_within_one_clock_tick(tmp_path, settings):
+    from recast.ui.progress import Progress
+
+    p = Progress(settings, clock=lambda: 100.0)  # Windows' clock ticks every ~16 ms: tiny files take "0 s"
+    jobs = [Job((tmp_path / f"{i}.png",), tmp_path / f"{i}.jpg", Route("png", "jpg", print, "cpu"), tmp_path)
+            for i in range(3)]
+    p.prepare(jobs)
+    p.on_event(Event(jobs[0], "started"))
+    p.on_event(Event(jobs[0], "done"))
+    p.on_event(Event(jobs[1], "started"))
+    assert 0 < p.fraction() < 1 and p.eta_text()

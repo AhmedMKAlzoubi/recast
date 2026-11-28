@@ -67,6 +67,7 @@ class Flower(QWidget):
         self._progress: float | None = None
         self._hover_drag = False
         self._hover: str | None = None
+        self._kbd_focus = False  # the focus ring shows only when Tab brought focus here
         self.tokens: dict = {}
         self._vis: dict[str, float] = {}  # drawn openness per petal, 0..1
         self._from: dict[str, float] = {}
@@ -171,6 +172,12 @@ class Flower(QWidget):
             self.set_chosen(key)
             self.petal_clicked.emit(key)
 
+    def mousePressEvent(self, e):
+        if self.petal_at(e.position()) is not None:
+            e.accept()  # the release comes back here and picks the petal
+        else:
+            e.ignore()  # the window moves when the circle is dragged
+
     def mouseReleaseEvent(self, e):
         if e.button() == Qt.MouseButton.LeftButton and self.petal_at(e.position()) is not None:
             self.click(e.position())
@@ -184,6 +191,10 @@ class Flower(QWidget):
             self.setCursor(Qt.CursorShape.PointingHandCursor if key else Qt.CursorShape.ArrowCursor)
             self.update()
         super().mouseMoveEvent(e)
+
+    def focusInEvent(self, e):
+        self._kbd_focus = e.reason() in (Qt.FocusReason.TabFocusReason, Qt.FocusReason.BacktabFocusReason)
+        super().focusInEvent(e)
 
     def leaveEvent(self, e):
         self._hover = None
@@ -296,7 +307,7 @@ class Flower(QWidget):
             pen.setCapStyle(Qt.PenCapStyle.RoundCap)
             p.setPen(pen)
             p.drawArc(rect, 90 * 16, -int(360 * 16 * max(min(self._progress, 1.0), 0.0)))
-        if self.hasFocus() and self._mode == "petals":
+        if self.hasFocus() and self._kbd_focus and self._mode == "petals":
             p.setPen(QPen(self._c("accent"), 1.5, Qt.PenStyle.DotLine))
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawEllipse(QPointF(0, 0), RC + 3, RC + 3)

@@ -1,12 +1,11 @@
 /* Drafting table — tokens are filled in by theme.qss() for light or dark */
 QWidget { font-family: "Segoe UI Variable Text", "Segoe UI"; font-size: 10pt; color: $ink; }
-QMainWindow, QStackedWidget, #page { background: $bg; }
-#bar { background: $canvas; border-bottom: 1px solid $line; }
-#foot { background: $canvas; border-top: 1px solid $line; }
-#brand { font-weight: 600; }
+QStackedWidget, #page { background: transparent; }
 QLabel[role="muted"] { color: $muted; }
 QLabel[role="small"] { color: $muted; font-size: 9pt; }
 QLabel[role="big"] { font-size: 20pt; font-weight: 600; }
+QLabel[role="type"] { font-family: "Cascadia Mono", Consolas, monospace; font-size: 17pt; font-weight: 600; }
+QLabel[role="dots"] { font-size: 6pt; }
 QLabel[role="title"] { font-size: 12.5pt; font-weight: 600; }
 QLabel[role="statnum"] { font-size: 14pt; font-weight: 600; }
 QLabel[role="warn"] { color: $warn; }
@@ -29,17 +28,16 @@ QPushButton[primary="true"]:focus { border: 1px solid $ink; }
 QPushButton:disabled { color: $muted; }
 QPushButton[primary="true"]:disabled { background: $sunken; color: $muted; border: 1px solid $line; }
 
-QToolButton#mode { border: none; border-radius: 6px; padding: 4px; background: transparent; }
-QToolButton#mode:hover { background: $sunken; }
+QToolButton#rim { background: $surface; border: 1px solid $line; border-radius: 11px; padding: 0; }
+QToolButton#rim:hover { border-color: $muted; }
+QToolButton#arrow { border: none; background: transparent; color: $muted; font-size: 16pt; padding: 0 4px; }
+QToolButton#arrow:hover { color: $ink; }
+QPushButton[link="true"] { background: transparent; border: none; color: $muted; padding: 2px 6px; min-height: 0; }
+QPushButton[link="true"]:hover { color: $ink; text-decoration: underline; }
+QPushButton[tone="warn"] { color: $warn; }
 
-#drop { background: $sunken; border: 2px dashed $line_strong; border-radius: 12px; }
-#drop[hover="true"] { border-color: $accent; background: $accent_soft; }
 
 #card { background: $surface; border: 1px solid $line; border-radius: 12px; }
-#gh { background: $bg; border-bottom: 1px solid $line; border-top-left-radius: 12px; border-top-right-radius: 12px; }
-#grow { border-top: 1px solid $line; }
-#grow[last="true"] { border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
-#nogrow { background: $bg; border-top: 1px solid $line; border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
 #vsep { background: $line; min-width: 1px; max-width: 1px; }
 #ext {
     font-family: "Cascadia Mono", Consolas, monospace; font-size: 8.5pt; font-weight: 600;

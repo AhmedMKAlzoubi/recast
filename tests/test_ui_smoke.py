@@ -149,6 +149,72 @@ def test_pdf_offers_both_word_modes(tmp_path, settings):
     (tmp_path / "ds.pdf").write_bytes(b"x")
     w = MainWindow(settings)
     w.add_paths([tmp_path / "ds.pdf"])
-    combo = w.combos["pdf"]
-    labels = {combo.itemData(i): combo.itemText(i) for i in range(combo.count())}
-    assert labels["docx"] == "Word, keep layout" and labels["docx-clean"] == "Word, clean structure"
+    shown = dict(w.targets_shown())
+    assert shown["docx"] == "Word · layout" and shown["docx-clean"] == "Word · clean"
+    assert w.target_tip("pdf", "docx") == "Word, keep layout" and w.target_tip("pdf", "docx-clean") == "Word, clean structure"
+
+
+def test_window_is_frameless_and_translucent(settings):
+    from PySide6.QtCore import Qt
+
+    from recast.ui.main_window import MainWindow
+
+    w = MainWindow(settings)
+    assert w.windowFlags() & Qt.WindowType.FramelessWindowHint and w.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+
+
+def test_mixed_drop_switches_types_and_keeps_choices(tmp_path, settings):
+    from recast.ui.main_window import MainWindow
+
+    make_png(tmp_path / "a.png")
+    (tmp_path / "b.pdf").write_bytes(b"x")
+    w = MainWindow(settings)
+    w.add_paths([tmp_path])
+    first = w.current_type()
+    w.next_type()
+    assert w.current_type() != first
+    w.set_target("png", "webp")
+    w.next_type()  # two types: back to the first
+    assert w.target_for("png") == "webp" and w.current_type() == first
+
+
+def test_clicking_a_petal_sets_the_target(tmp_path, settings):
+    from math import cos, radians, sin
+
+    from PySide6.QtCore import QPointF
+
+    from recast.ui.flower import petal_angles
+    from recast.ui.main_window import MainWindow
+
+    make_png(tmp_path / "a.png")
+    w = MainWindow(settings)
+    w.add_paths([tmp_path / "a.png"])
+    keys = [k for k, _ in w.targets_shown()]
+    a = petal_angles(len(keys))[keys.index("webp")]
+    w.flower.click(QPointF(230 + 162 * cos(radians(a)), 230 + 162 * sin(radians(a))))
+    assert w.target_for("png") == "webp"
+
+
+def test_drop_on_a_petal_is_accepted(tmp_path, settings):
+    from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
+    from PySide6.QtGui import QDropEvent
+
+    from recast.ui.main_window import MainWindow
+
+    make_png(tmp_path / "a.png")
+    w = MainWindow(settings)
+    md = QMimeData()
+    md.setUrls([QUrl.fromLocalFile(str(tmp_path / "a.png"))])
+    ev = QDropEvent(QPointF(230, 40), Qt.DropAction.CopyAction, md, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
+    w.dropEvent(ev)
+    assert w.page() == "dropped"
+
+
+def test_options_card_shows_only_relevant_options(tmp_path, settings):
+    from recast.ui.main_window import MainWindow
+
+    (tmp_path / "d.pdf").write_bytes(b"x")
+    w = MainWindow(settings)
+    w.add_paths([tmp_path / "d.pdf"])
+    names = w.options_card().visible_options()
+    assert {"save_images", "verify_tables", "theme"} <= set(names) and "combine" not in names

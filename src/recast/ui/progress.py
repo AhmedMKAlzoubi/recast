@@ -9,6 +9,7 @@ from typing import Callable
 
 PACE_S, LOAD_S = 2.0, 30.0  # first-run guesses (s per PDF page, Docling model load); measured values replace them
 UNKNOWN_S = 20.0  # a non-paged file with nothing to compare against
+MIN_S = 0.1  # Windows' clock ticks every ~16 ms, so tiny files can measure 0 s
 RECENT = 8
 
 
@@ -69,7 +70,7 @@ class Progress:
         else:
             avg = self._expected(r) if r["n"] else (
                 sum(self.durations) / len(self.durations) if self.durations else UNKNOWN_S)
-            f = min((now - r["start"]) / avg, 0.95)
+            f = min((now - r["start"]) / max(avg, MIN_S), 0.95)
         r["shown"] = max(r["shown"], f)
         return r["shown"]
 

@@ -1,59 +1,72 @@
-"""The one window: empty -> files dropped -> converting -> done."""
+"""The flower is the window: no rectangle, no title bar. Empty -> files dropped -> converting -> done.
+
+The window is a transparent square; only the flower (circle, petals, rim buttons, shadow) is painted, so the gaps
+between petals pass clicks to whatever is behind. Docs: docs/design/mockup-v3.html."""
 from __future__ import annotations
 
 import os
-from collections import Counter
+from math import cos, radians, sin
 from pathlib import Path
 
-from PySide6.QtCore import QSettings, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QColor, QGuiApplication
+from PySide6.QtCore import QPoint, QPointF, QRect, QSettings, Qt, QThread, QTimer, Signal
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QGraphicsDropShadowEffect, QGridLayout, QHBoxLayout,
-    QLabel, QMainWindow, QMessageBox, QProgressBar, QProgressDialog, QPushButton, QScrollArea, QStackedWidget,
-    QToolButton, QVBoxLayout, QWidget,
+    QApplication, QFileDialog, QHBoxLayout, QLabel, QMessageBox, QProgressBar, QProgressDialog, QPushButton,
+    QStackedWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
 from .. import tools
 from ..paths import plan_jobs, scan
 from ..registry import IMAGE_EXTS, Options, targets_for
 from . import theme
+from .cards import OptionsCard, ProblemsCard
+from .flower import RC, SIZE, Flower
 from .progress import Progress
 from .settings import open_settings
 from .worker import RunWorker
 
 NAMES = {"md": "Markdown", "pdf": "PDF", "docx": "Word (DOCX)", "docx-clean": "Word, clean structure", "jpg": "JPG",
          "tar.gz": "TAR.GZ", "tar.xz": "TAR.XZ"}
-
-
-def target_label(src: str, target: str) -> str:
-    if src == "pdf" and target == "docx":
-        return "Word, keep layout"  # Microsoft Word's own PDF reflow; "clean structure" is the Docling route
-    return NAMES.get(target, target.upper())
+SHORT = {"md": "Markdown", "docx": "Word", "docx-clean": "Word · clean", "tar.gz": "TAR.GZ", "tar.xz": "TAR.XZ"}
 DEFAULTS = {"pdf": "md", "docx": "pdf", "doc": "pdf", "rtf": "pdf", "odt": "pdf", "xlsx": "pdf", "md": "docx",
             "mp4": "mkv"}
 PREFERRED = ["png", "jpg", "mp4", "mp3", "wav", "zip", "pdf", "md", "docx"]  # first one a type can become
 TOOL_NAMES = {"ffmpeg": "FFmpeg (video and audio)", "pandoc": "Pandoc (Markdown and documents)"}
+DOCLING_SOURCES = {"pdf", "pptx", "png", "jpg", "tiff", "bmp", "webp"}
+RIM = [("gear", "Options", -58), ("minimize", "Minimize", -42), ("close", "Close", -26)]  # degrees on the rim
+CENTER = QRect(SIZE // 2 - 84, SIZE // 2 - 78, 168, 156)  # the controls inside the circle
+
+
+def target_label(src: str, target: str) -> str:
+    """Full name, for tooltips and the accessible name."""
+    if src == "pdf" and target == "docx":
+        return "Word, keep layout"  # Microsoft Word's own PDF reflow; "clean structure" is the Docling route
+    return NAMES.get(target, target.upper())
+
+
+def short_label(src: str, target: str) -> str:
+    """Petal label."""
+    if src == "pdf" and target == "docx":
+        return "Word · layout"
+    return SHORT.get(target, target.upper())
 
 
 def _label(text: str = "", role: str | None = None, rich: bool = False) -> QLabel:
-    lab = QLabel(text)
+    lab = QLabel(text, alignment=Qt.AlignmentFlag.AlignCenter)
     if role:
         lab.setProperty("role", role)
     lab.setTextFormat(Qt.TextFormat.RichText if rich else Qt.TextFormat.PlainText)
     return lab
 
 
-def _button(text: str, primary: bool = False) -> QPushButton:
+def _button(text: str, primary: bool = False, link: bool = False) -> QPushButton:
     b = QPushButton(text)
     b.setCursor(Qt.CursorShape.PointingHandCursor)
     if primary:
         b.setProperty("primary", True)
+    if link:
+        b.setProperty("link", True)
     return b
-
-
-def _repolish(w: QWidget) -> None:
-    w.style().unpolish(w)
-    w.style().polish(w)
 
 
 def _elapsed(seconds: float) -> str:
@@ -65,47 +78,56 @@ def _html(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-class MainWindow(QMainWindow):
+class MainWindow(QWidget):
     finished = Signal(object)  # runner.Report
 
     def __init__(self, settings: QSettings | None = None):
-        super().__init__()
+        super().__init__(None, Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
         self.settings = settings or open_settings()
         self.progress = Progress(self.settings)
         self.paths: list[Path] = []
-        self.combos: dict[str, QComboBox] = {}
+        self.found: dict[str, list[Path]] = {}
+        self.choice: dict[str, str] = {}
+        self.types: list[str] = []
+        self.type_i = 0
         self.thread: QThread | None = None
         self.worker: RunWorker | None = None
+        self.report = None
         self.setWindowTitle("Recast")
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAcceptDrops(True)
-        self.resize(640, 500)
-        self.setMinimumSize(520, 420)
-        if geo := self.settings.value("geometry"):
-            self.restoreGeometry(geo)
+        self.setFixedSize(SIZE, SIZE)
+        if (pos := self.settings.value("pos")) is not None:
+            self.move(pos)
 
-        root = QWidget()
-        lay = QVBoxLayout(root)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(0)
-        bar = QFrame(objectName="bar")
-        bl = QHBoxLayout(bar)
-        bl.setContentsMargins(16, 6, 10, 6)
-        bl.addWidget(QLabel("Recast", objectName="brand"))
-        bl.addStretch()
-        self.mode_btn = QToolButton(objectName="mode")
-        self.mode_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.mode_btn.clicked.connect(self.toggle_theme)
-        bl.addWidget(self.mode_btn)
-        lay.addWidget(bar)
-        self.stack = QStackedWidget()
-        lay.addWidget(self.stack, 1)
-        self.setCentralWidget(root)
-
+        self.flower = Flower(self)
+        self.flower.setGeometry(0, 0, SIZE, SIZE)
+        self.flower.petal_clicked.connect(self._petal_clicked)
+        self.flower.more_clicked.connect(self._more_clicked)
+        self.stack = QStackedWidget(self)
+        self.stack.setGeometry(CENTER)
         self.pages: dict[str, QWidget] = {}
         self._build_empty()
         self._build_dropped()
         self._build_progress()
         self._build_done()
+        self.rim: dict[str, QToolButton] = {}
+        for name, tip, deg in RIM:
+            b = QToolButton(self, objectName="rim")
+            b.setToolTip(tip)
+            b.setAccessibleName(tip)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setFixedSize(22, 22)
+            b.move(int(SIZE / 2 + (RC - 1) * cos(radians(deg)) - 11), int(SIZE / 2 + (RC - 1) * sin(radians(deg)) - 11))
+            self.rim[name] = b
+        self.rim["gear"].clicked.connect(self._show_options)
+        self.rim["minimize"].clicked.connect(self.showMinimized)
+        self.rim["close"].clicked.connect(self.close)
+        self.options = OptionsCard(self, self.settings)
+        self.options.theme_combo.currentIndexChanged.connect(self._theme_chosen)
+        self.problems = ProblemsCard(self)
+        self.timer = QTimer(self, interval=500)
+        self.timer.timeout.connect(self._refresh_progress)
         self._show("empty")
         QGuiApplication.styleHints().colorSchemeChanged.connect(lambda *_: self.apply_theme())
         self.apply_theme()
@@ -121,176 +143,138 @@ class MainWindow(QMainWindow):
         self.settings.setValue("theme", "light" if self.theme() == "dark" else "dark")
         self.apply_theme()
 
+    def _theme_chosen(self) -> None:
+        self.settings.setValue("theme", self.options.theme_combo.currentData())
+        self.apply_theme()
+
     def apply_theme(self) -> None:
-        dark = self.theme() == "dark"
-        self.tokens = theme.DARK if dark else theme.LIGHT
-        self.setStyleSheet(theme.qss(self.tokens))
-        self.mode_btn.setIcon(theme.icon_pixmap("sun" if dark else "moon", self.tokens["muted"], 16))
-        self.mode_btn.setToolTip("Switch to light mode" if dark else "Switch to dark mode")
-        self.drop_icon.setPixmap(theme.icon_pixmap("drop", self.tokens["muted"], 30))
-        for card in self.findChildren(QFrame, "card"):
-            fx = QGraphicsDropShadowEffect(card, blurRadius=22, xOffset=0, yOffset=4)
-            c = QColor(self.tokens["shadow"])
-            c.setAlpha(self.tokens["shadow_alpha"])
-            fx.setColor(c)
-            card.setGraphicsEffect(fx)
+        self.tokens = theme.DARK if self.theme() == "dark" else theme.LIGHT
+        qss = theme.qss(self.tokens)
+        self.setStyleSheet(qss)
+        self.options.setStyleSheet(qss)
+        self.problems.setStyleSheet(qss)
+        self.flower.set_tokens(self.tokens)
+        for name, b in self.rim.items():
+            b.setIcon(theme.icon_pixmap(name, self.tokens["muted"], 14))
+        self.drop_icon.setPixmap(theme.icon_pixmap("drop", self.tokens["muted"], 26))
+        self.done_icon.setPixmap(theme.icon_pixmap("ok", self.tokens["mark"], 34))
+
+    # ---------- moving the window ----------
+    def mousePressEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton and self.flower.in_shape(e.position()) and self.windowHandle():
+            self.windowHandle().startSystemMove()
+            e.accept()
+            return
+        super().mousePressEvent(e)
+
+    def moveEvent(self, e):
+        self.settings.setValue("pos", self.pos())
+        super().moveEvent(e)
 
     # ---------- pages ----------
-    def _page(self, name: str) -> tuple[QWidget, QVBoxLayout]:
+    def _page(self, name: str) -> QVBoxLayout:
         page = QWidget(objectName="page")
-        outer = QVBoxLayout(page)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(0)
-        body = QVBoxLayout()
-        body.setContentsMargins(20, 20, 20, 16)
-        body.setSpacing(14)
-        outer.addLayout(body, 1)
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(4)
+        lay.addStretch()
         self.pages[name] = page
         self.stack.addWidget(page)
-        return page, body
+        return lay
 
-    def _foot(self, page: QWidget, note: QLabel, *buttons: QPushButton) -> None:
-        foot = QFrame(objectName="foot")
-        fl = QHBoxLayout(foot)
-        fl.setContentsMargins(20, 10, 20, 10)
-        fl.addWidget(note, 1)
-        for b in buttons:
-            fl.addWidget(b)
-        page.layout().addWidget(foot)
+    @staticmethod
+    def _end(lay: QVBoxLayout) -> None:
+        lay.addStretch()
+
+    @staticmethod
+    def _centered(lay: QVBoxLayout, w: QWidget) -> None:
+        lay.addWidget(w, 0, Qt.AlignmentFlag.AlignHCenter)
 
     def _build_empty(self) -> None:
-        page, body = self._page("empty")
-        self.drop = QFrame(objectName="drop")
-        dl = QVBoxLayout(self.drop)
-        dl.addStretch()
+        lay = self._page("empty")
         self.drop_icon = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
-        dl.addWidget(self.drop_icon)
-        t = _label("Drop files or folders", "title")
-        t.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        dl.addWidget(t)
-        s = _label("Documents, PDFs, images, video, audio, archives", "muted")
-        s.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        dl.addWidget(s)
-        row = QHBoxLayout()
-        row.addStretch()
-        add_files, add_folder = _button("Add files"), _button("Add folder")
-        add_files.clicked.connect(self._pick_files)
-        add_folder.clicked.connect(self._pick_folder)
-        row.addWidget(add_files)
-        row.addWidget(add_folder)
-        row.addStretch()
-        dl.addSpacing(6)
-        dl.addLayout(row)
-        dl.addStretch()
-        body.addWidget(self.drop, 1)
+        lay.addWidget(self.drop_icon)
+        lay.addWidget(_label("Drop files", "title"))
+        lay.addWidget(_label("or folders", "muted"))
+        browse = _button("Browse…", link=True)
+        browse.clicked.connect(self._pick_files)
+        lay.addSpacing(4)
+        self._centered(lay, browse)
+        self._end(lay)
 
     def _build_dropped(self) -> None:
-        page, body = self._page("dropped")
-        scroll = QScrollArea(widgetResizable=True)
-        holder = QWidget()
-        holder_box = QVBoxLayout(holder)
-        holder_box.setContentsMargins(0, 0, 0, 0)
-        holder_box.setSpacing(14)
-        self.groups_box = QVBoxLayout()
-        self.groups_box.setContentsMargins(0, 0, 0, 0)
-        holder_box.addLayout(self.groups_box)
-        scroll.setWidget(holder)
-        body.addWidget(scroll, 1)
-        body = holder_box  # options sit right under the table and scroll with it
-        self.opt_combine = QCheckBox("Combine the images in each folder into one PDF")
-        self.opt_verify = QCheckBox("Verify tables")
-        self.opt_images = QCheckBox("Save images from PDFs")
-        hints = {self.opt_verify: "flags PDF tables that may be wrong", self.opt_images: "off keeps the Markdown small"}
-        for box, key in [(self.opt_combine, "combine"), (self.opt_verify, "verify"), (self.opt_images, "images")]:
-            box.setChecked(self.settings.value(f"opt/{key}", "false") == "true")
-            box.toggled.connect(lambda on, k=key: self.settings.setValue(f"opt/{k}", "true" if on else "false"))
-            row = QHBoxLayout()
-            row.setSpacing(6)
-            row.addWidget(box)
-            if box in hints:
-                row.addWidget(_label("· " + hints[box], "small"))
-            row.addStretch()
-            body.addLayout(row)
-        body.addStretch()
+        lay = self._page("dropped")
+        row = QHBoxLayout()
+        row.setSpacing(0)
+        self.prev_btn, self.next_btn = QToolButton(objectName="arrow"), QToolButton(objectName="arrow")
+        self.prev_btn.setText("‹")
+        self.next_btn.setText("›")
+        self.prev_btn.setAccessibleName("Previous file type")
+        self.next_btn.setAccessibleName("Next file type")
+        self.prev_btn.clicked.connect(self.prev_type)
+        self.next_btn.clicked.connect(self.next_type)
+        self.type_label = _label("", "type")
+        row.addWidget(self.prev_btn)
+        row.addWidget(self.type_label, 1)
+        row.addWidget(self.next_btn)
+        lay.addLayout(row)
+        self.dots = _label("", "dots", rich=True)
+        lay.addWidget(self.dots)
+        self.count_line = _label("", "small")
+        lay.addWidget(self.count_line)
+        lay.addSpacing(4)
         self.convert_btn = _button("Convert", primary=True)
+        self.convert_btn.setFixedWidth(124)
         self.convert_btn.clicked.connect(self.start)
-        clear = _button("Clear")
+        self._centered(lay, self.convert_btn)
+        clear = _button("Clear", link=True)
         clear.clicked.connect(self.clear)
-        self._foot(page, _label("Saved next to each file; folders go to <i>name</i>_converted", "muted", rich=True),
-                   clear, self.convert_btn)
+        self._centered(lay, clear)
+        self._end(lay)
 
     def _build_progress(self) -> None:
-        page, body = self._page("progress")
-        body.addSpacing(10)
+        lay = self._page("progress")
         self.count_label = _label("", "big", rich=True)
-        body.addWidget(self.count_label)
-        self.bar = QProgressBar(textVisible=False)
-        body.addWidget(self.bar)
-        self.now_label = _label("", "muted", rich=True)
-        body.addWidget(self.now_label)
-        self.load_box = QWidget()
-        lb = QVBoxLayout(self.load_box)
-        lb.setContentsMargins(0, 4, 0, 0)
-        lb.setSpacing(4)
-        self.load_label = _label("Loading Docling's reading models…", "muted")
-        self.load_label.setToolTip("The first run also downloads them, which takes a few minutes.")
+        lay.addWidget(self.count_label)
+        self.eta_label = _label("", "small")
+        lay.addWidget(self.eta_label)
+        self.now_label = _label("", "small")
+        self.now_label.setFixedWidth(150)
+        lay.addWidget(self.now_label, 0, Qt.AlignmentFlag.AlignHCenter)
         self.load_bar = QProgressBar(textVisible=False, objectName="loadBar")
         self.load_bar.setRange(0, 1000)
-        lb.addWidget(self.load_label)
-        lb.addWidget(self.load_bar)
-        self.load_box.hide()
-        body.addWidget(self.load_box)
-        self.log_box = QVBoxLayout()
-        self.log_box.setSpacing(6)
-        body.addSpacing(4)
-        body.addLayout(self.log_box)
-        body.addStretch()
-        self.elapsed_label = _label("", "muted")
-        self.cancel_btn = _button("Cancel")
+        self.load_bar.setFixedWidth(96)
+        self.load_bar.setToolTip("The first run also downloads Docling's models, which takes a few minutes.")
+        self._centered(lay, self.load_bar)
+        self.cancel_btn = _button("Cancel", link=True)
         self.cancel_btn.clicked.connect(self.cancel)
-        self._foot(page, self.elapsed_label, self.cancel_btn)
-        self.timer = QTimer(self, interval=1000)
-        self.timer.timeout.connect(self._refresh_progress)
+        lay.addSpacing(2)
+        self._centered(lay, self.cancel_btn)
+        self._end(lay)
 
     def _build_done(self) -> None:
-        page, body = self._page("done")
-        body.addSpacing(6)
-        self.done_title = _label("", "big")
-        body.addWidget(self.done_title)
-        self.done_sub = _label("", "muted")
-        body.addWidget(self.done_sub)
-        card = QFrame(objectName="card")
-        grid = QHBoxLayout(card)
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setSpacing(0)
-        self.stat_nums = {}
-        for i, key in enumerate(["Converted", "Failed", "To check", "Skipped"]):
-            if i:
-                grid.addWidget(QFrame(objectName="vsep"))
-            cell = QFrame()
-            cl = QVBoxLayout(cell)
-            cl.setContentsMargins(12, 9, 12, 9)
-            cl.setSpacing(0)
-            self.stat_nums[key] = _label("0", "statnum")
-            cl.addWidget(self.stat_nums[key])
-            cl.addWidget(_label(key, "small"))
-            grid.addWidget(cell, 1)
-        body.addWidget(card)
-        scroll = QScrollArea(widgetResizable=True)
-        holder = QWidget()
-        self.issues_box = QVBoxLayout(holder)
-        self.issues_box.setContentsMargins(0, 2, 0, 0)
-        self.issues_box.setSpacing(8)
-        scroll.setWidget(holder)
-        body.addWidget(scroll, 1)
-        self.done_note = _label("", "muted")
-        again, self.open_btn = _button("Convert more"), _button("Open output folder", primary=True)
-        again.clicked.connect(self.clear)
+        lay = self._page("done")
+        self.done_icon = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
+        lay.addWidget(self.done_icon)
+        self.done_title = _label("", "title")
+        lay.addWidget(self.done_title)
+        self.problems_btn = _button("", link=True)
+        self.problems_btn.setProperty("tone", "warn")
+        self.problems_btn.clicked.connect(lambda: self.problems.show_beside(self))
+        self._centered(lay, self.problems_btn)
+        self.open_btn = _button("Open folder")
         self.open_btn.clicked.connect(self._open_output)
-        self._foot(page, self.done_note, again, self.open_btn)
+        lay.addSpacing(2)
+        self._centered(lay, self.open_btn)
+        lay.addWidget(_label("or drop more files", "small"))
+        self._end(lay)
 
     def _show(self, name: str) -> None:
         self.stack.setCurrentWidget(self.pages[name])
+        mode = {"empty": "buds", "dropped": "petals", "progress": "single", "done": "none"}[name]
+        self.flower.set_mode(mode)
+        self.flower.set_progress(None if name != "progress" else self.progress.fraction())
+        self.rim["gear"].setVisible(name in ("empty", "dropped"))
 
     def page(self) -> str:
         return next(k for k, v in self.pages.items() if v is self.stack.currentWidget())
@@ -299,133 +283,153 @@ class MainWindow(QMainWindow):
     def dragEnterEvent(self, e):
         if e.mimeData().hasUrls() and self.thread is None:
             e.acceptProposedAction()
-            self.drop.setProperty("hover", True)
-            _repolish(self.drop)
+            self.flower.set_drag_hover(True)
 
     def dragLeaveEvent(self, e):
-        self.drop.setProperty("hover", False)
-        _repolish(self.drop)
+        self.flower.set_drag_hover(False)
 
     def dropEvent(self, e):
-        self.dragLeaveEvent(e)
-        self.add_paths([Path(u.toLocalFile()) for u in e.mimeData().urls() if u.isLocalFile()])
+        self.flower.set_drag_hover(False)
+        if self.thread is None:
+            self.add_paths([Path(u.toLocalFile()) for u in e.mimeData().urls() if u.isLocalFile()])
 
     def _pick_files(self):
         files, _ = QFileDialog.getOpenFileNames(self, "Add files")
         self.add_paths([Path(f) for f in files])
 
-    def _pick_folder(self):
-        if folder := QFileDialog.getExistingDirectory(self, "Add folder"):
-            self.add_paths([Path(folder)])
-
     def add_paths(self, paths: list[Path]) -> None:
+        if self.page() == "done":
+            self.paths = []
         self.paths += [p for p in paths if p not in self.paths]
         self.found = scan(self.paths)
-        self._rebuild_groups()
-        self._show("dropped" if self.found else "empty")
+        convertible = [e for e in self.found if targets_for(e)]
+        self.types = sorted(convertible, key=lambda e: -len(self.found[e]))
+        for ext in self.types:
+            self.choice.setdefault(ext, self._remembered(ext))
+        self.type_i = min(self.type_i, max(len(self.types) - 1, 0))
+        self._show("dropped" if self.types else "empty")
+        self._refresh_dropped()
 
     def clear(self) -> None:
-        self.paths, self.found = [], {}
-        self._rebuild_groups()
+        self.paths, self.found, self.types, self.type_i = [], {}, [], 0
         self._show("empty")
 
+    def _remembered(self, ext: str) -> str:
+        targets = targets_for(ext)
+        for t in (self.settings.value(f"target/{ext}"), DEFAULTS.get(ext), *PREFERRED):
+            if t in targets:
+                return t
+        return targets[0]
+
     def group_exts(self) -> list[str]:
-        return list(self.combos)
+        return list(self.types)
 
     def unconvertible_exts(self) -> list[str]:
         return [e for e in self.found if not targets_for(e)]
 
+    def current_type(self) -> str:
+        return self.types[self.type_i] if self.types else ""
+
+    def next_type(self) -> None:
+        if self.types:
+            self.type_i = (self.type_i + 1) % len(self.types)
+            self._refresh_dropped()
+
+    def prev_type(self) -> None:
+        if self.types:
+            self.type_i = (self.type_i - 1) % len(self.types)
+            self._refresh_dropped()
+
     def target_for(self, ext: str) -> str:
-        return self.combos[ext].currentData()
+        return self.choice[ext]
+
+    def target_tip(self, ext: str, target: str) -> str:
+        return target_label(ext, target)
 
     def set_target(self, ext: str, target: str) -> None:
-        c = self.combos[ext]
-        c.setCurrentIndex(c.findData(target))
+        self.choice[ext] = target
+        self.settings.setValue(f"target/{ext}", target)
+        if ext == self.current_type():
+            self.flower.set_chosen(target)
+        self._refresh_dropped(petals=False)
+
+    def petal_order(self, ext: str) -> list[str]:
+        """The type's default on top, then the rest in registry order; picking a petal never moves it."""
+        targets = targets_for(ext)
+        first = next((t for t in (DEFAULTS.get(ext), *PREFERRED) if t in targets), targets[0])
+        return [first] + [t for t in targets if t != first]
+
+    def targets_shown(self) -> list[tuple[str, str]]:
+        ext = self.current_type()
+        return [(t, short_label(ext, t)) for t in self.petal_order(ext)] if ext else []
 
     def combine_visible(self) -> bool:
-        return not self.opt_combine.isHidden()
+        return any(e in IMAGE_EXTS and self.choice.get(e) == "pdf" for e in self.types)
 
-    def _rebuild_groups(self) -> None:
-        while self.groups_box.count():
-            item = self.groups_box.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
-        self.combos = {}
-        found = getattr(self, "found", {})
-        convertible = [e for e in found if targets_for(e)]
-        if found:
-            card = QFrame(objectName="card")
-            cl = QVBoxLayout(card)
-            cl.setContentsMargins(0, 0, 0, 0)
-            cl.setSpacing(0)
-            head = QFrame(objectName="gh")
-            hl = QGridLayout(head)
-            hl.setContentsMargins(12, 6, 12, 6)
-            for col, text in enumerate(["Type", "Files", "Convert to"]):
-                hl.addWidget(_label(text, "small"), 0, col)
-            self._columns(hl)
-            cl.addWidget(head)
-            for i, ext in enumerate(sorted(convertible, key=lambda e: -len(found[e]))):
-                row = QFrame(objectName="grow")
-                row.setProperty("last", i == len(convertible) - 1 and len(convertible) == len(found))
-                rl = QGridLayout(row)
-                rl.setContentsMargins(12, 6, 12, 6)
-                chip = QLabel(ext.upper(), objectName="ext")
-                rl.addWidget(chip, 0, 0, Qt.AlignmentFlag.AlignLeft)
-                n = len(found[ext])
-                rl.addWidget(_label(f"{n} file" + ("s" if n != 1 else "")), 0, 1)
-                combo = QComboBox()
-                for t in targets_for(ext):
-                    combo.addItem(target_label(ext, t), t)
-                targets = targets_for(ext)
-                remembered = (self.settings.value(f"target/{ext}") or DEFAULTS.get(ext)
-                              or next((t for t in PREFERRED if t in targets), None))
-                if remembered and combo.findData(remembered) >= 0:
-                    combo.setCurrentIndex(combo.findData(remembered))
-                combo.currentIndexChanged.connect(lambda _i, e=ext: self._target_changed(e))
-                rl.addWidget(combo, 0, 2)
-                self._columns(rl)
-                self.combos[ext] = combo
-                cl.addWidget(row)
-            skipped = [e for e in found if e not in convertible]
-            if skipped:
-                row = QFrame(objectName="nogrow")
-                rl = QGridLayout(row)
-                rl.setContentsMargins(12, 7, 12, 7)
-                n = sum(len(found[e]) for e in skipped)
-                names = ", ".join(f".{e}" if e else "no extension" for e in skipped)
-                rl.addWidget(_label(f"{n} file{'s' if n != 1 else ''} can't be converted and will be skipped ({names})",
-                                    "muted"), 0, 0, 1, 3)
-                cl.addWidget(row)
-            self.groups_box.addWidget(card)
-        if hasattr(self, "tokens"):
-            self.apply_theme()
-        self._refresh_footer()
+    def _petal_clicked(self, key: str) -> None:
+        self.set_target(self.current_type(), key)
 
-    @staticmethod
-    def _columns(grid: QGridLayout) -> None:
-        grid.setColumnMinimumWidth(0, 70)
-        grid.setColumnStretch(1, 1)
-        grid.setColumnMinimumWidth(2, 150)
+    def _more_clicked(self) -> None:
+        from PySide6.QtWidgets import QMenu
 
-    def _target_changed(self, ext: str) -> None:
-        self.settings.setValue(f"target/{ext}", self.target_for(ext))
-        self._refresh_footer()
+        ext, menu = self.current_type(), QMenu(self)
+        for t in self.petal_order(ext)[11:]:
+            menu.addAction(target_label(ext, t), lambda t=t: self.set_target(ext, t))
+        menu.exec(self.cursor().pos())
 
-    def _refresh_footer(self) -> None:
-        n = sum(len(self.found[e]) for e in self.combos) if self.combos else 0
-        self.convert_btn.setText(f"Convert {n} file" + ("s" if n != 1 else ""))
-        self.convert_btn.setEnabled(n > 0)
-        self.opt_combine.setVisible(any(e in IMAGE_EXTS and self.target_for(e) == "pdf" for e in self.combos))
+    def _refresh_dropped(self, petals: bool = True) -> None:
+        ext = self.current_type()
+        if not ext:
+            return
+        if petals:
+            tips = {t: target_label(ext, t) for t in targets_for(ext)}
+            self.flower.set_petals(self.targets_shown(), self.choice[ext], tips)
+        many = len(self.types) > 1
+        self.type_label.setText(ext.upper())
+        self.prev_btn.setVisible(many)
+        self.next_btn.setVisible(many)
+        self.dots.setVisible(many)
+        self.dots.setText(" ".join(
+            f"<span style='color:{self.tokens['accent' if i == self.type_i else 'line_strong']}'>●</span>"
+            for i in range(len(self.types))))
+        n_type, n_all = len(self.found[ext]), sum(len(self.found[e]) for e in self.types)
+        skipped = sum(len(v) for e, v in self.found.items() if e not in self.types)
+        files = f"{n_type} file{'s' if n_type != 1 else ''}"
+        line = f"{n_type} of {n_all} files" if many else files
+        self.count_line.setText(line + (f" · {skipped} skipped" if skipped else ""))
+        self.count_line.setToolTip("Can't be converted: " + ", ".join(
+            f".{e}" if e else "no extension" for e in self.unconvertible_exts()) if skipped else "")
+        self.convert_btn.setText(f"Convert {n_all}" if many else "Convert")
+        self._options_for_current()
+
+    # ---------- options ----------
+    def _applies(self) -> dict[str, bool]:
+        ext = self.current_type()
+        target = self.choice.get(ext, "")
+        to_md = target == "md" and ext in DOCLING_SOURCES
+        return {"save_images": to_md, "verify_tables": to_md and ext == "pdf",
+                "combine": ext in IMAGE_EXTS and target == "pdf", "theme": True}
+
+    def _options_for_current(self) -> None:
+        ext = self.current_type()
+        self.options.show_for(ext, short_label(ext, self.choice[ext]) if ext else "", self._applies())
+
+    def options_card(self) -> OptionsCard:
+        self._options_for_current()
+        return self.options
+
+    def _show_options(self) -> None:
+        self.options_card().show_beside(self)
+
+    def _options(self) -> Options:
+        box = self.options.boxes
+        return Options(save_images=box["save_images"].isChecked(), verify_tables=box["verify_tables"].isChecked(),
+                       combine_images=self.combine_visible() and box["combine"].isChecked())
 
     # ---------- run ----------
-    def _options(self) -> Options:
-        return Options(save_images=self.opt_images.isChecked(), verify_tables=self.opt_verify.isChecked(),
-                       combine_images=self.combine_visible() and self.opt_combine.isChecked())
-
     def start(self) -> None:
         opts = self._options()
-        plan = plan_jobs(self.paths, {e: self.target_for(e) for e in self.combos}, opts)
+        plan = plan_jobs(self.paths, {e: self.choice[e] for e in self.types}, opts)
         self.dropped: list[tuple[Path, str]] = []
         for need in tools.missing_tools(plan.jobs):
             if not self._provide(need):
@@ -482,64 +486,40 @@ class MainWindow(QMainWindow):
         if self.worker is not None:
             self.worker.cancel.set()
             self.cancel_btn.setEnabled(False)
-            self.cancel_btn.setText("Stopping after current files…")
+            self.cancel_btn.setText("Stopping…")
 
     def prepare_progress(self, jobs) -> None:
         self.progress.prepare(jobs)
-        self._clear_log()
-        self.bar.setRange(0, 1000)
-        self.bar.setValue(0)
-        self._update_count()
         self.cancel_btn.setEnabled(True)
         self.cancel_btn.setText("Cancel")
+        self._show("progress")
         self.timer.start()
         self._refresh_progress()
-        self._show("progress")
 
     def eta_text(self) -> str:
         return self.progress.eta_text()
 
     def _refresh_progress(self) -> None:
         p = self.progress
-        self.bar.setValue(int(1000 * p.fraction()))
+        self.flower.set_progress(p.fraction())
+        done, total = p.counts
+        self.count_label.setText(f"{done}<span style='font-size:11pt; font-weight:400; "
+                                 f"color:{self.tokens['muted']}'> of {total}</span>")
         loading = p.loading_models()
-        self.load_box.setVisible(loading is not None)
+        self.load_bar.setVisible(loading is not None)
         if loading is not None:
             self.load_bar.setValue(int(1000 * loading))
-        name = p.now_text()
-        self.now_label.setText(name if loading is not None or name == "Starting…" else f"Now: {_html(name)}")
-        elapsed = _elapsed(p.elapsed())
-        self.elapsed_label.setText(elapsed if not p.running and not p.finished else f"{elapsed} · {p.eta_text()}")
-
-    def _update_count(self) -> None:
-        done, total = self.progress.counts
-        self.count_label.setText(f"{done} <span style='font-size:13pt; font-weight:400; "
-                                 f"color:{self.tokens['muted']}'>of {total}</span>")
-
-    def _clear_log(self) -> None:
-        while self.log_box.count():
-            self.log_box.takeAt(0).widget().deleteLater()
-
-    def _log(self, icon: str, text: str) -> None:
-        row = QWidget()
-        rl = QHBoxLayout(row)
-        rl.setContentsMargins(0, 0, 0, 0)
-        rl.setSpacing(8)
-        color = {"ok": self.tokens["mark"], "warn": self.tokens["warn"], "bad": self.tokens["bad"]}[icon]
-        ic = QLabel()
-        ic.setPixmap(theme.icon_pixmap(icon, color, 16))
-        rl.addWidget(ic)
-        rl.addWidget(_label(text, "muted"), 1)
-        self.log_box.insertWidget(0, row)
-        while self.log_box.count() > 8:
-            self.log_box.takeAt(self.log_box.count() - 1).widget().deleteLater()
+        started = bool(p.running or p.finished)
+        self.eta_label.setText(p.eta_text() if started else _elapsed(p.elapsed()))
+        now = p.now_text()
+        name, _, page = now.rpartition(" · ") if " · page " in now else (now, "", "")
+        fm = self.now_label.fontMetrics()
+        self.now_label.setText(fm.elidedText(name, Qt.TextElideMode.ElideMiddle, 150) + (f"\n{page}" if page else ""))
+        self.now_label.setToolTip("\n".join(text for _, text in p.recent) or now)
 
     def _on_event(self, ev) -> None:
         self.progress.on_event(ev)
-        self._update_count()
         self._refresh_progress()
-        if ev.status in ("done", "failed"):
-            self._log(*self.progress.recent[0])
 
     def _on_done(self, report, logs) -> None:
         self.timer.stop()
@@ -548,35 +528,23 @@ class MainWindow(QMainWindow):
         self.thread, self.worker = None, None
         self.report, self.logs = report, logs
         n = len(report.done)
-        self.done_title.setText(f"{n} file{'s' if n != 1 else ''} converted")
-        extra = f" · {len(report.cancelled)} cancelled" if report.cancelled else ""
-        self.done_sub.setText(f"in {_elapsed(self.progress.elapsed())}{extra}")
+        self.done_title.setText(f"{n} converted" + (f" · {len(report.cancelled)} cancelled" if report.cancelled else ""))
         warned = {id(j) for j, _ in report.warnings}
-        for key, val in [("Converted", n), ("Failed", len(report.failed)), ("To check", len(warned)),
-                         ("Skipped", len(self.skipped) + len(self.dropped))]:
-            self.stat_nums[key].setText(str(val))
-        while self.issues_box.count():
-            item = self.issues_box.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
-        issues = [("bad", j.sources[0].name, r) for j, r in report.failed]
-        issues += [("warn", j.sources[0].name, w) for j, w in report.warnings]
-        issues += [("warn", p.name, r) for p, r in self.dropped]
-        for icon, name, text in issues[:200]:
-            row = QWidget()
-            rl = QHBoxLayout(row)
-            rl.setContentsMargins(0, 0, 0, 0)
-            rl.setSpacing(8)
-            ic = QLabel(alignment=Qt.AlignmentFlag.AlignTop)
-            ic.setPixmap(theme.icon_pixmap(icon, self.tokens["bad" if icon == "bad" else "warn"], 16))
-            rl.addWidget(ic)
-            msg = _label(f"<b style='color:{self.tokens['ink']}'>{_html(name)}</b> · {_html(text)}", "muted", rich=True)
-            msg.setWordWrap(True)
-            rl.addWidget(msg, 1)
-            self.issues_box.addWidget(row)
-        self.issues_box.addStretch()
-        self.done_note.setText(f"Details in {logs[0].name}" if logs else "")
+        issues = [(f"<b>{_html(j.sources[0].name)}</b> · {_html(r)}", "bad") for j, r in report.failed]
+        issues += [(f"<b>{_html(j.sources[0].name)}</b> · {_html(w)}", "warn") for j, w in report.warnings]
+        issues += [(f"<b>{_html(p.name)}</b> · {_html(r)}", "warn") for p, r in self.dropped]
+        parts = []
+        if report.failed:
+            parts.append(f"{len(report.failed)} failed")
+        if warned:
+            parts.append(f"{len(warned)} to check")
+        if self.dropped or self.skipped:
+            parts.append(f"{len(self.dropped) + len(self.skipped)} skipped")
+        self.problems_btn.setText(" · ".join(parts) + " ›" if parts else "")
+        self.problems_btn.setVisible(bool(parts))
+        self.problems.fill(issues, f"Details in {logs[0].name}" if logs else "")
         self.open_btn.setEnabled(bool(report.done))
+        self.paths = []
         self._show("done")
         QApplication.alert(self)  # flash the taskbar if the window is in the background
         self.finished.emit(report)
@@ -584,7 +552,7 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, self.close)
 
     def _open_output(self) -> None:
-        if self.report.done:
+        if self.report and self.report.done:
             os.startfile(self.report.done[0].out_root)  # noqa: S606 — the user's own output folder
 
     def closeEvent(self, e):
@@ -593,5 +561,5 @@ class MainWindow(QMainWindow):
             self.cancel()
             e.ignore()
             return
-        self.settings.setValue("geometry", self.saveGeometry())
+        self.settings.setValue("pos", self.pos())
         super().closeEvent(e)
