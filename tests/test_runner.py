@@ -2,9 +2,9 @@ import threading
 
 import pytest
 
-from convertr.paths import Job
-from convertr.registry import Options, Route, register_finalizer
-from convertr.runner import run, write_logs
+from recast.paths import Job
+from recast.registry import Options, Route, register_finalizer
+from recast.runner import run, write_logs
 
 from . import _conv_helpers as h
 
@@ -16,7 +16,7 @@ def job(tmp_path, name, data, fn=h.copy_upper, lane="cpu"):
 
 
 def no_temp_left(tmp_path):
-    return not any("~convertr-" in p.name for p in tmp_path.rglob("*"))
+    return not any("~recast-" in p.name for p in tmp_path.rglob("*"))
 
 
 def test_success_writes_dst_and_no_temp_left(tmp_path):
@@ -64,7 +64,7 @@ def test_warnings_collected_and_logged(tmp_path):
     r = run([job(tmp_path, "w", b"warn")], Options())
     assert r.warnings[0][1] == "looked odd"
     logs = write_logs(r, [])
-    assert logs == [tmp_path / "out" / "convertr-log.txt"] and "looked odd" in logs[0].read_text("utf-8")
+    assert logs == [tmp_path / "out" / "recast-log.txt"] and "looked odd" in logs[0].read_text("utf-8")
 
 
 def test_no_log_when_clean(tmp_path):
@@ -102,6 +102,6 @@ def test_page_progress_reaches_on_event(tmp_path):
 
 
 def test_report_progress_outside_a_run_is_harmless():
-    from convertr.registry import report_progress
+    from recast.registry import report_progress
 
     report_progress(1, 2)  # no hook set: nothing happens

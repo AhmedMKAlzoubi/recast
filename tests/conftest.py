@@ -10,14 +10,14 @@ def _quit_office_after_tests():
     yield
     import sys
 
-    office = sys.modules.get("convertr.converters.office")
+    office = sys.modules.get("recast.converters.office")
     if office is not None:
         office.close_apps()  # never leave hidden Word/Excel running after a test run
 
 
 @pytest.fixture
 def clean_registry():
-    from convertr import registry
+    from recast import registry
 
     routes, fins = dict(registry._ROUTES), {k: list(v) for k, v in registry._FINALIZERS.items()}
     registry._ROUTES.clear()

@@ -1,6 +1,6 @@
 import pytest
 
-from convertr.registry import converter, ext_of, route, targets_for
+from recast.registry import converter, ext_of, route, targets_for
 
 
 def test_ext_of_aliases_and_case():

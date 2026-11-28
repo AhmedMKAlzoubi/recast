@@ -1,5 +1,5 @@
 [project]
-name = "convertr"
+name = "recast"
 version = "0.1.0"
 description = "Convert files and folders between document, image, video, audio, archive and spreadsheet formats. Datasheet PDF to Markdown via Docling."
 readme = "README.md"
@@ -20,7 +20,7 @@ dependencies = [
 ]
 
 [project.gui-scripts]
-convertr = "convertr.ui.app:main"
+recast = "recast.ui.app:main"
 
 [dependency-groups]
 dev = ["pytest", "reportlab"]
@@ -30,7 +30,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/convertr"]
+packages = ["src/recast"]
 
 # Dev env: CUDA build of PyTorch on Windows (NVIDIA). The installer picks the backend for users.
 [tool.uv.sources]

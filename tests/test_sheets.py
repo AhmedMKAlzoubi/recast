@@ -2,8 +2,8 @@ import datetime as dt
 
 import openpyxl
 
-from convertr.converters.sheets import csv_to_xlsx, xlsx_to_csv
-from convertr.registry import Options, route
+from recast.converters.sheets import csv_to_xlsx, xlsx_to_csv
+from recast.registry import Options, route
 
 
 def make_book(path):

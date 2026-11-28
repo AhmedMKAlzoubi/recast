@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from convertr.registry import Options, route
+from recast.registry import Options, route
 
 FIX = Path(__file__).parent / "fixtures"
 ANSWERS = json.loads((FIX / "synthetic_datasheet.answers.json").read_text("utf-8"))
@@ -27,7 +27,7 @@ def assert_rows_present(md: str, rows: list[list[str]]):
 
 
 def test_routes_registered():
-    from convertr.converters import pdf_md
+    from recast.converters import pdf_md
 
     for src in ["pdf", "pptx", "png", "jpg", "tiff", "bmp", "webp"]:
         r = route(src, "md")
@@ -36,7 +36,7 @@ def test_routes_registered():
 
 @pytest.fixture(scope="module")
 def md(tmp_path_factory):
-    from convertr.converters.pdf_md import to_markdown
+    from recast.converters.pdf_md import to_markdown
 
     out = tmp_path_factory.mktemp("md") / "synthetic_datasheet.md"
     to_markdown((FIX / "synthetic_datasheet.pdf",), out, Options())
@@ -86,7 +86,7 @@ def test_figure_placeholder(md):
 
 @pytest.mark.slow
 def test_save_images(tmp_path):
-    from convertr.converters.pdf_md import to_markdown
+    from recast.converters.pdf_md import to_markdown
 
     out = tmp_path / "XC-42 data sheet.md"  # spaces in the name, like most real datasheets
     to_markdown((FIX / "synthetic_datasheet.pdf",), out, Options(save_images=True))
@@ -96,8 +96,8 @@ def test_save_images(tmp_path):
 
 @pytest.mark.slow
 def test_page_progress_reported(tmp_path):
-    from convertr.converters.pdf_md import to_markdown
-    from convertr.registry import set_progress_hook
+    from recast.converters.pdf_md import to_markdown
+    from recast.registry import set_progress_hook
 
     seen = []
     set_progress_hook(lambda d, t: seen.append((d, t)))
@@ -126,7 +126,7 @@ def small_doc():
 
 
 def test_identifiers_and_symbols_stay_plain():
-    from convertr.converters.pdf_md import render_markdown
+    from recast.converters.pdf_md import render_markdown
 
     md = render_markdown(small_doc(), Options(), {}, None)
     assert "PDR_ON" in md and r"\_" not in md
@@ -135,7 +135,7 @@ def test_identifiers_and_symbols_stay_plain():
 
 
 def test_page_decorations_are_dropped():
-    from convertr.converters.pdf_md import render_markdown
+    from recast.converters.pdf_md import render_markdown
 
     md = render_markdown(small_doc(), Options(), {}, None)
     assert md.count("[figure") == 1 and "[figure: Figure 5. Block diagram]" in md
@@ -170,7 +170,7 @@ def datasheet_doc():
 
 
 def test_tidy_drops_marks_repeated_in_the_same_spot():
-    from convertr.converters.pdf_md import render_markdown, tidy
+    from recast.converters.pdf_md import render_markdown, tidy
 
     doc = datasheet_doc()
     tidy(doc)
@@ -179,7 +179,7 @@ def test_tidy_drops_marks_repeated_in_the_same_spot():
 
 
 def test_tidy_sets_heading_levels_from_section_numbers():
-    from convertr.converters.pdf_md import render_markdown, tidy
+    from recast.converters.pdf_md import render_markdown, tidy
 
     doc = datasheet_doc()
     tidy(doc)
@@ -189,7 +189,7 @@ def test_tidy_sets_heading_levels_from_section_numbers():
 
 
 def test_tidy_removes_dot_leaders_and_tables_are_compact():
-    from convertr.converters.pdf_md import render_markdown, tidy
+    from recast.converters.pdf_md import render_markdown, tidy
 
     doc = datasheet_doc()
     tidy(doc)
@@ -199,7 +199,7 @@ def test_tidy_removes_dot_leaders_and_tables_are_compact():
 
 
 def test_clean_docx_route():
-    from convertr.converters import pdf_md
+    from recast.converters import pdf_md
 
     r = route("pdf", "docx-clean")
     assert r.fn is pdf_md.to_clean_docx and r.out == "docx" and r.lane == "docling" and r.needs == ("pandoc",)
@@ -211,7 +211,7 @@ def test_clean_docx_from_synthetic_datasheet(tmp_path):
 
     import docx
 
-    from convertr.converters.pdf_md import to_clean_docx
+    from recast.converters.pdf_md import to_clean_docx
 
     out = tmp_path / "ds.docx"
     to_clean_docx((FIX / "synthetic_datasheet.pdf",), out, Options())
@@ -231,7 +231,7 @@ def test_clean_docx_from_synthetic_datasheet(tmp_path):
 def test_clean_docx_marks_suspect_tables(tmp_path, monkeypatch):
     import docx
 
-    from convertr.converters import pdf_md, verify
+    from recast.converters import pdf_md, verify
 
     real = verify.verify_tables
     monkeypatch.setattr(verify, "verify_tables", lambda doc, pdf: [
@@ -239,7 +239,7 @@ def test_clean_docx_marks_suspect_tables(tmp_path, monkeypatch):
     warnings = pdf_md.to_clean_docx((FIX / "synthetic_datasheet.pdf",), tmp_path / "ds.docx", Options(verify_tables=True))
     assert warnings == ["table on page 2 may be wrong"]
     text = "\n".join(p.text for p in docx.Document(tmp_path / "ds.docx").paragraphs)
-    assert "⚠ convertr: this table may be wrong — check page 2" in text
+    assert "⚠ Recast: this table may be wrong — check page 2" in text
 
 
 @pytest.mark.slow
@@ -249,7 +249,7 @@ def test_clean_docx_tables_have_borders_and_figures_keep_their_size(tmp_path):
     import docx
     from docx.shared import Mm
 
-    from convertr.converters.pdf_md import to_clean_docx
+    from recast.converters.pdf_md import to_clean_docx
 
     out = tmp_path / "ds.docx"
     to_clean_docx((FIX / "synthetic_datasheet.pdf",), out, Options())

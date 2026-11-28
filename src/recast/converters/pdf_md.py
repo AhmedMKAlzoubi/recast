@@ -8,7 +8,7 @@ from typing import Mapping
 
 from ..registry import Options, converter, ext_of, report_progress
 
-WARNING_LINE = "> ⚠ convertr: this table may be wrong — check page {page}"
+WARNING_LINE = "> ⚠ Recast: this table may be wrong — check page {page}"
 IMAGE_SCALE = 2.0  # figure images are rendered at 72 dpi x this
 DECORATION_PT2 = 40 * 40  # uncaptioned pictures smaller than this (logos, icons) are page decoration, not content
 _SUPERSCRIPT_BUS = re.compile(r"\bI 2 ([CS])")  # "I²C" comes out of PDFs as "I 2 C"

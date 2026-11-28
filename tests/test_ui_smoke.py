@@ -8,7 +8,7 @@ from PIL import Image
 def qapp():
     from PySide6.QtWidgets import QApplication
 
-    from convertr.registry import load_all
+    from recast.registry import load_all
 
     load_all()
     return QApplication.instance() or QApplication([])
@@ -38,7 +38,7 @@ def make_png(path: Path) -> Path:
 
 
 def test_drop_groups_and_convert(tmp_path, settings):
-    from convertr.ui.main_window import MainWindow
+    from recast.ui.main_window import MainWindow
 
     src = tmp_path / "in"
     src.mkdir()
@@ -56,7 +56,7 @@ def test_drop_groups_and_convert(tmp_path, settings):
 
 
 def test_target_choice_remembered(tmp_path, settings):
-    from convertr.ui.main_window import MainWindow
+    from recast.ui.main_window import MainWindow
 
     make_png(tmp_path / "a.png")
     w = MainWindow(settings)
@@ -68,7 +68,7 @@ def test_target_choice_remembered(tmp_path, settings):
 
 
 def test_default_targets(tmp_path, settings):
-    from convertr.ui.main_window import MainWindow
+    from recast.ui.main_window import MainWindow
 
     for name in ["d.pdf", "e.docx"]:
         (tmp_path / name).write_bytes(b"x")
@@ -78,7 +78,7 @@ def test_default_targets(tmp_path, settings):
 
 
 def test_sensible_image_defaults(tmp_path, settings):
-    from convertr.ui.main_window import MainWindow
+    from recast.ui.main_window import MainWindow
 
     make_png(tmp_path / "a.png")
     Image.new("RGB", (8, 8)).save(tmp_path / "b.jpg")
@@ -88,7 +88,7 @@ def test_sensible_image_defaults(tmp_path, settings):
 
 
 def test_combine_option_only_for_images_to_pdf(tmp_path, settings):
-    from convertr.ui.main_window import MainWindow
+    from recast.ui.main_window import MainWindow
 
     make_png(tmp_path / "a.png")
     w = MainWindow(settings)
@@ -100,7 +100,7 @@ def test_combine_option_only_for_images_to_pdf(tmp_path, settings):
 
 
 def test_theme_toggle_persists(settings):
-    from convertr.ui.main_window import MainWindow
+    from recast.ui.main_window import MainWindow
 
     w = MainWindow(settings)
     first = w.theme()
@@ -109,7 +109,7 @@ def test_theme_toggle_persists(settings):
 
 
 def test_cancel_returns_to_done_page(tmp_path, settings):
-    from convertr.ui.main_window import MainWindow
+    from recast.ui.main_window import MainWindow
 
     for i in range(30):
         make_png(tmp_path / f"{i}.png")
@@ -125,7 +125,7 @@ def test_cancel_returns_to_done_page(tmp_path, settings):
 def test_closing_mid_run_waits_for_current_files(tmp_path, settings):
     from PySide6.QtWidgets import QApplication
 
-    from convertr.ui.main_window import MainWindow
+    from recast.ui.main_window import MainWindow
 
     for i in range(30):
         make_png(tmp_path / f"{i}.png")
@@ -140,14 +140,14 @@ def test_closing_mid_run_waits_for_current_files(tmp_path, settings):
     QApplication.processEvents()
     assert not w.isVisible()
     out = tmp_path.parent / f"{tmp_path.name}_converted"
-    assert not any(p.name.startswith("~convertr-") for d in (tmp_path, out) for p in d.rglob("*"))
+    assert not any(p.name.startswith("~recast-") for d in (tmp_path, out) for p in d.rglob("*"))
 
 
 def test_page_progress_and_eta(tmp_path, settings, monkeypatch):
-    from convertr.paths import Job
-    from convertr.registry import Route
-    from convertr.runner import Event
-    from convertr.ui import main_window as mw
+    from recast.paths import Job
+    from recast.registry import Route
+    from recast.runner import Event
+    from recast.ui import main_window as mw
 
     clock = [100.0]
     monkeypatch.setattr(mw.time, "monotonic", lambda: clock[0])
@@ -166,10 +166,10 @@ def test_page_progress_and_eta(tmp_path, settings, monkeypatch):
 
 
 def test_progress_moves_while_models_load(tmp_path, settings, monkeypatch):
-    from convertr.paths import Job
-    from convertr.registry import Route
-    from convertr.runner import Event
-    from convertr.ui import main_window as mw
+    from recast.paths import Job
+    from recast.registry import Route
+    from recast.runner import Event
+    from recast.ui import main_window as mw
 
     clock = [100.0]
     monkeypatch.setattr(mw.time, "monotonic", lambda: clock[0])
@@ -194,7 +194,7 @@ def test_progress_moves_while_models_load(tmp_path, settings, monkeypatch):
 
 
 def test_pdf_offers_both_word_modes(tmp_path, settings):
-    from convertr.ui.main_window import MainWindow
+    from recast.ui.main_window import MainWindow
 
     (tmp_path / "ds.pdf").write_bytes(b"x")
     w = MainWindow(settings)

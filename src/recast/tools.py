@@ -12,7 +12,23 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Literal, Sequence
 
-BIN_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "convertr" / "bin"
+def _bin_dir(base: Path) -> Path:
+    """Where FFmpeg and Pandoc live. Moves the folder convertr (the old name) downloaded them to."""
+    new, old = base / "Recast" / "bin", base / "convertr" / "bin"
+    if old.is_dir() and not new.exists():
+        try:
+            new.parent.mkdir(parents=True, exist_ok=True)
+            old.rename(new)
+        except OSError:
+            return old  # in use right now: keep using it, move it next time
+        try:
+            old.parent.rmdir()
+        except OSError:
+            pass
+    return new
+
+
+BIN_DIR = _bin_dir(Path(os.environ.get("LOCALAPPDATA", Path.home())))
 
 
 @dataclass(frozen=True)

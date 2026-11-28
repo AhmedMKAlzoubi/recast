@@ -1,7 +1,7 @@
 import pytest
 
-from convertr.registry import Options, route
-from convertr.tools import find_tool, office_backend
+from recast.registry import Options, route
+from recast.tools import find_tool, office_backend
 
 pytestmark = pytest.mark.skipif(find_tool("pandoc") is None, reason="pandoc not available")
 
@@ -26,7 +26,7 @@ def make_docx(path, with_image=False):
 
 @pytest.fixture(scope="module")
 def pandoc():
-    from convertr.converters import pandoc
+    from recast.converters import pandoc
 
     return pandoc
 

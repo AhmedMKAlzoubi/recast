@@ -39,7 +39,7 @@ def crash_or_copy(srcs, dst: Path, opts):
 
 
 def paged_job(srcs, dst: Path, opts):
-    from convertr.registry import report_progress
+    from recast.registry import report_progress
 
     for page in (1, 2, 3):
         report_progress(page, 3)

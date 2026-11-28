@@ -1,4 +1,4 @@
-"""Entry point: `convertr` launches the window."""
+"""Entry point: `recast` launches the window."""
 from __future__ import annotations
 
 import sys
@@ -12,7 +12,7 @@ def main() -> None:
 
     load_all()
     app = QApplication(sys.argv)
-    app.setApplicationName("convertr")
+    app.setApplicationName("Recast")
     app.setStyle("Fusion")  # consistent base so the stylesheet looks the same everywhere
     w = MainWindow()
     w.show()

@@ -17,7 +17,7 @@ from ..tools import office_backend, soffice_path
 WORD_EXTS = ("docx", "doc", "rtf", "odt")
 SLIDE_EXTS = ("pptx", "ppt", "odp")
 SHEET_EXTS = ("xlsx", "xls", "ods")
-_NO_PASS = "convertr-no-pass"  # wrong dummy password: protected files raise instead of prompting
+_NO_PASS = "recast-no-pass"  # wrong dummy password: protected files raise instead of prompting
 _WD_PDF, _WD_DOCX, _PP_PDF, _XL_PDF = 17, 16, 32, 0
 _EXE = {"Word.Application": "WINWORD.EXE", "Excel.Application": "EXCEL.EXE", "PowerPoint.Application": "POWERPNT.EXE"}
 TIMEOUT_S = 300.0  # per document; a stalled Office instance (hidden dialog, offline printer) is stopped after this

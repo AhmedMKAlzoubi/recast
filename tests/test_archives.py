@@ -3,8 +3,8 @@ import zipfile
 
 import pytest
 
-from convertr.converters.archives import convert_archive
-from convertr.registry import Options, route
+from recast.converters.archives import convert_archive
+from recast.registry import Options, route
 
 FILES = {"top.txt": b"hello", "nested/dir/ملف.bin": bytes(range(256))}
 

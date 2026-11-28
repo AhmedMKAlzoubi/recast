@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from convertr.registry import Options
+from recast.registry import Options
 
 from .test_pdf_md import assert_rows_present
 
@@ -20,7 +20,7 @@ PDFS = sorted(PRIVATE.glob("*.pdf")) if PRIVATE.exists() else []
 @pytest.mark.skipif(not PDFS, reason="no private datasheets")
 @pytest.mark.parametrize("pdf", PDFS, ids=[p.name for p in PDFS])
 def test_private_datasheet(pdf):
-    from convertr.converters.pdf_md import to_markdown
+    from recast.converters.pdf_md import to_markdown
 
     out = PRIVATE / "out" / f"{pdf.stem}.md"
     out.parent.mkdir(exist_ok=True)

@@ -90,7 +90,7 @@ def finalizers(lane: str) -> list[Callable[[], None]]:
 
 def load_all() -> None:
     for name in CONVERTER_MODULES:
-        importlib.import_module(f"convertr.converters.{name}")
+        importlib.import_module(f"recast.converters.{name}")
 
 
 _progress = threading.local()

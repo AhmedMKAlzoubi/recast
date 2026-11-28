@@ -33,7 +33,7 @@ class Report:
 
 
 def _temp_dir(job: Job, token: str) -> Path:
-    return job.dst.parent / f"~convertr-{token}"
+    return job.dst.parent / f"~recast-{token}"
 
 
 def _execute(job: Job, opts: Options, hook=None, token: str | None = None) -> list[str]:
@@ -165,9 +165,9 @@ def write_logs(report: Report, skipped: Sequence[Path]) -> list[Path]:
         lines[root] += [f"SKIPPED  {p}" for p in skipped if p.is_relative_to(source_dir)]
     written = []
     for root, body in lines.items():
-        log = root / "convertr-log.txt"
+        log = root / "recast-log.txt"
         root.mkdir(parents=True, exist_ok=True)
         with log.open("a", encoding="utf-8") as f:
-            f.write(f"convertr — {datetime.now():%Y-%m-%d %H:%M}\n" + "\n".join(body) + "\n\n")
+            f.write(f"Recast — {datetime.now():%Y-%m-%d %H:%M}\n" + "\n".join(body) + "\n\n")
         written.append(log)
     return written

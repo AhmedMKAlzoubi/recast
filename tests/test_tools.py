@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from convertr import tools
+from recast import tools
 
 
 def make_zip(tmp_path: Path, members: dict) -> Path:
@@ -66,8 +66,8 @@ def test_find_ffmpeg_needs_ffprobe(monkeypatch, tmp_path):
 
 
 def test_missing_tools_union(monkeypatch):
-    from convertr.paths import Job
-    from convertr.registry import Route
+    from recast.paths import Job
+    from recast.registry import Route
 
     noop = lambda s, d, o: []  # noqa: E731
     jobs = [
@@ -114,3 +114,11 @@ def test_office_backend_is_rechecked(monkeypatch):
     tools.office_backend()
     tools.office_backend()
     assert len(calls) == 2  # not cached: a fresh LibreOffice install is seen without restarting
+
+
+def test_old_bin_dir_is_moved(tmp_path):
+    old = tmp_path / "convertr" / "bin"
+    old.mkdir(parents=True)
+    (old / "ffmpeg.exe").write_bytes(b"x")
+    assert tools._bin_dir(tmp_path) == tmp_path / "Recast" / "bin"
+    assert (tmp_path / "Recast" / "bin" / "ffmpeg.exe").read_bytes() == b"x" and not old.exists()

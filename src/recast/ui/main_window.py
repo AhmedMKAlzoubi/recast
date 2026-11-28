@@ -18,6 +18,7 @@ from .. import tools
 from ..paths import plan_jobs, scan
 from ..registry import IMAGE_EXTS, Options, targets_for
 from . import theme
+from .settings import open_settings
 from .worker import RunWorker
 
 NAMES = {"md": "Markdown", "pdf": "PDF", "docx": "Word (DOCX)", "docx-clean": "Word, clean structure", "jpg": "JPG",
@@ -88,13 +89,13 @@ class MainWindow(QMainWindow):
 
     def __init__(self, settings: QSettings | None = None):
         super().__init__()
-        self.settings = settings or QSettings("convertr", "convertr")
+        self.settings = settings or open_settings()
         self.paths: list[Path] = []
         self.combos: dict[str, QComboBox] = {}
         self.thread: QThread | None = None
         self.worker: RunWorker | None = None
         self.models_loaded = False  # Docling keeps its models in memory once loaded
-        self.setWindowTitle("convertr")
+        self.setWindowTitle("Recast")
         self.setAcceptDrops(True)
         self.resize(640, 500)
         self.setMinimumSize(520, 420)
@@ -108,7 +109,7 @@ class MainWindow(QMainWindow):
         bar = QFrame(objectName="bar")
         bl = QHBoxLayout(bar)
         bl.setContentsMargins(16, 6, 10, 6)
-        bl.addWidget(QLabel("convertr", objectName="brand"))
+        bl.addWidget(QLabel("Recast", objectName="brand"))
         bl.addStretch()
         self.mode_btn = QToolButton(objectName="mode")
         self.mode_btn.setCursor(Qt.CursorShape.PointingHandCursor)

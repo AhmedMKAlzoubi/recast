@@ -180,55 +180,6 @@ wheels = [
 ]
 
 [[package]]
-name = "convertr"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "docling" },
-    { name = "img2pdf" },
-    { name = "openpyxl" },
-    { name = "pillow" },
-    { name = "pillow-heif" },
-    { name = "pypdfium2" },
-    { name = "pyside6-essentials" },
-    { name = "python-docx" },
-    { name = "pywin32", marker = "sys_platform == 'win32'" },
-    { name = "torch", version = "2.11.0+cu128", source = { registry = "https://download.pytorch.org/whl/cu128" }, marker = "sys_platform == 'win32'" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
-    { name = "torchvision", version = "0.26.0+cu128", source = { registry = "https://download.pytorch.org/whl/cu128" }, marker = "sys_platform == 'win32'" },
-    { name = "torchvision", version = "0.29.2", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-    { name = "reportlab" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "docling" },
-    { name = "img2pdf" },
-    { name = "openpyxl" },
-    { name = "pillow" },
-    { name = "pillow-heif" },
-    { name = "pypdfium2" },
-    { name = "pyside6-essentials" },
-    { name = "python-docx" },
-    { name = "pywin32", marker = "sys_platform == 'win32'" },
-    { name = "torch", marker = "sys_platform != 'win32'" },
-    { name = "torch", marker = "sys_platform == 'win32'", index = "https://download.pytorch.org/whl/cu128" },
-    { name = "torchvision", marker = "sys_platform != 'win32'" },
-    { name = "torchvision", marker = "sys_platform == 'win32'", index = "https://download.pytorch.org/whl/cu128" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pytest" },
-    { name = "reportlab" },
-]
-
-[[package]]
 name = "cuda-bindings"
 version = "13.5.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1630,6 +1581,55 @@ dependencies = [
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/59/07/203065283bba0c5e9c10af3602dc25ab3e59ee54dc2d1d22c8faeabf5ed8/rapidocr-3.10.0-py3-none-any.whl", hash = "sha256:2fc34e26cd0f48514804a94f8832283039c7334076bff60768b1fed9ad068050", size = 27288134, upload-time = "2026-10-08T15:07:45.98Z" },
+]
+
+[[package]]
+name = "recast"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "docling" },
+    { name = "img2pdf" },
+    { name = "openpyxl" },
+    { name = "pillow" },
+    { name = "pillow-heif" },
+    { name = "pypdfium2" },
+    { name = "pyside6-essentials" },
+    { name = "python-docx" },
+    { name = "pywin32", marker = "sys_platform == 'win32'" },
+    { name = "torch", version = "2.11.0+cu128", source = { registry = "https://download.pytorch.org/whl/cu128" }, marker = "sys_platform == 'win32'" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
+    { name = "torchvision", version = "0.26.0+cu128", source = { registry = "https://download.pytorch.org/whl/cu128" }, marker = "sys_platform == 'win32'" },
+    { name = "torchvision", version = "0.29.2", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+    { name = "reportlab" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "docling" },
+    { name = "img2pdf" },
+    { name = "openpyxl" },
+    { name = "pillow" },
+    { name = "pillow-heif" },
+    { name = "pypdfium2" },
+    { name = "pyside6-essentials" },
+    { name = "python-docx" },
+    { name = "pywin32", marker = "sys_platform == 'win32'" },
+    { name = "torch", marker = "sys_platform != 'win32'" },
+    { name = "torch", marker = "sys_platform == 'win32'", index = "https://download.pytorch.org/whl/cu128" },
+    { name = "torchvision", marker = "sys_platform != 'win32'" },
+    { name = "torchvision", marker = "sys_platform == 'win32'", index = "https://download.pytorch.org/whl/cu128" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest" },
+    { name = "reportlab" },
 ]
 
 [[package]]

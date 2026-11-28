@@ -10,7 +10,7 @@ from typing import Iterator, Mapping, Sequence
 
 from .registry import IMAGE_EXTS, Options, Route, ext_of, route
 
-_SKIP_PREFIXES = ("~$", "~convertr-", ".")
+_SKIP_PREFIXES = ("~$", "~recast-", ".")
 
 
 @dataclass(frozen=True)

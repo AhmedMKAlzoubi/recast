@@ -1,10 +1,10 @@
-# convertr
+# Recast
 
 A Windows desktop app that converts files and whole folders between formats: drop them on the window, pick what each type should become, press Convert. Everything runs locally. No Docker, no server, no uploads.
 
 It was built for one job first: turning long datasheet PDFs into compact Markdown that an AI assistant can read, without scrambling the pin tables, electrical characteristics and register maps. Docling does that part, on an NVIDIA GPU when there is one.
 
-![convertr window](docs/design/mockup.png)
+![Recast window](docs/design/mockup.png)
 
 ## Install
 
@@ -14,7 +14,7 @@ In PowerShell:
 irm https://raw.githubusercontent.com/AhmedMKAlzoubi/convertr/main/install.ps1 | iex
 ```
 
-The installer sets up [uv](https://docs.astral.sh/uv/) if needed, installs convertr with its own Python 3.12, picks the CUDA build of PyTorch when it finds an NVIDIA GPU (CPU build otherwise), and offers a Start Menu shortcut. The first install downloads a few GB, mostly PyTorch.
+The installer sets up [uv](https://docs.astral.sh/uv/) if needed, installs Recast with its own Python 3.12, picks the CUDA build of PyTorch when it finds an NVIDIA GPU (CPU build otherwise), and offers a Start Menu shortcut. The first install downloads a few GB, mostly PyTorch.
 
 From a local checkout: `.\install.ps1 -Source C:\path\to\convertr`
 
@@ -54,9 +54,9 @@ From a local checkout: `.\install.ps1 -Source C:\path\to\convertr`
 - Output goes next to the original file. A dropped folder is mirrored into `<folder>_converted`. Originals are never changed, and nothing is overwritten: a name that is taken gets ` (1)`.
 - FFmpeg (video, audio) and Pandoc (Markdown and documents) are downloaded the first time they are needed, after asking, and checked against pinned checksums.
 - Word, PowerPoint and Excel conversions use Microsoft Office when it is installed (best layout fidelity), otherwise LibreOffice. Word and Excel run as the app's own hidden copy and never touch documents you have open. PowerPoint only allows one copy, so slides are converted in your PowerPoint if it is open; the app never closes it or your decks.
-- Excel can stall exporting to PDF when the default printer is an offline network printer. convertr stops it after 5 minutes, reports that file, and fails the batch's other Excel files straight away instead of waiting again. Setting **Microsoft Print to PDF** as the default printer avoids it.
+- Excel can stall exporting to PDF when the default printer is an offline network printer. Recast stops it after 5 minutes, reports that file, and fails the batch's other Excel files straight away instead of waiting again. Setting **Microsoft Print to PDF** as the default printer avoids it.
 - Long PDFs show progress page by page, with an estimate of the time left.
-- One file failing never stops a batch. Problems are listed at the end and written to `convertr-log.txt`.
+- One file failing never stops a batch. Problems are listed at the end and written to `recast-log.txt`.
 - Light and dark themes follow Windows. The moon/sun button in the top bar switches them.
 
 ## Development
@@ -65,7 +65,7 @@ From a local checkout: `.\install.ps1 -Source C:\path\to\convertr`
 uv sync
 uv run pytest                        # fast tests
 uv run pytest -m "slow or not slow"  # everything: models, Office, real downloads
-uv run convertr
+uv run recast
 ```
 
 Put your own datasheets in `tests/private/` (git-ignored) and run `uv run pytest tests/test_private_datasheets.py -m slow -s` to check them.

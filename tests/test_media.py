@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from convertr.converters import media
-from convertr.registry import Options, route
+from recast.converters import media
+from recast.registry import Options, route
 
 
 def test_routes_registered():
@@ -57,7 +57,7 @@ def test_args_gif_uses_palette():
 
 
 def make_clip(path: Path):
-    from convertr.tools import find_tool
+    from recast.tools import find_tool
 
     ff = find_tool("ffmpeg")
     if not ff:

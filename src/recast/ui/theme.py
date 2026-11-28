@@ -31,7 +31,7 @@ def _assets(tokens: dict) -> dict:
     """Small SVGs the stylesheet points at (Qt stylesheets can only use image files)."""
     import tempfile
 
-    folder = Path(tempfile.gettempdir()) / "convertr-ui" / tokens["bg"].lstrip("#")
+    folder = Path(tempfile.gettempdir()) / "recast-ui" / tokens["bg"].lstrip("#")
     folder.mkdir(parents=True, exist_ok=True)
     files = {
         "chevron": f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12"><path d="M3 4.5 6 7.5 9 4.5" '

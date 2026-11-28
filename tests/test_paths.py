@@ -1,6 +1,6 @@
 import pytest
 
-from convertr.registry import Options, converter
+from recast.registry import Options, converter
 
 
 @pytest.fixture
@@ -12,7 +12,7 @@ def routes(clean_registry):
 
 
 def plan(inputs, targets, **opts):
-    from convertr.paths import plan_jobs
+    from recast.paths import plan_jobs
 
     return plan_jobs(inputs, targets, Options(**opts))
 
@@ -33,11 +33,11 @@ def test_folder_mirrors_into_converted(tmp_path, routes):
 
 
 def test_skips_lock_files_dotfiles_temp_and_previous_output(tmp_path, routes):
-    from convertr.paths import scan
+    from recast.paths import scan
 
     proj = tmp_path / "proj"
     (proj / "proj_converted").mkdir(parents=True)
-    for name in ["~$a.txt", ".hidden.txt", "~convertr-1234abcd-c.txt", "proj_converted/x.txt", "real.txt"]:
+    for name in ["~$a.txt", ".hidden.txt", "~recast-1234abcd-c.txt", "proj_converted/x.txt", "real.txt"]:
         (proj / name).write_text("x")
     assert scan([proj]) == {"txt": [proj / "real.txt"]}
     assert [j.sources[0].name for j in plan([proj], {"txt": "out"}).jobs] == ["real.txt"]
@@ -81,7 +81,7 @@ def test_unicode_and_spaces_preserved(tmp_path, routes):
 
 
 def test_unique_path_reserves(tmp_path):
-    from convertr.paths import unique_path
+    from recast.paths import unique_path
 
     taken: set = set()
     a = unique_path(tmp_path / "x.pdf", taken)

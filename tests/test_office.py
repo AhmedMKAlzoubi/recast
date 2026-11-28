@@ -2,8 +2,8 @@ import time
 
 import pytest
 
-from convertr.registry import Options, route
-from convertr.tools import office_backend
+from recast.registry import Options, route
+from recast.tools import office_backend
 
 pytestmark = pytest.mark.skipif(office_backend() is None, reason="no Office or LibreOffice")
 
@@ -28,7 +28,7 @@ def pdf_text(path):
 
 @pytest.fixture(scope="module")
 def office():
-    from convertr.converters import office
+    from recast.converters import office
 
     yield office
     office.close_apps()

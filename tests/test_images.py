@@ -3,8 +3,8 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from convertr.converters import images
-from convertr.registry import Options, route
+from recast.converters import images
+from recast.registry import Options, route
 
 O = Options()
 
