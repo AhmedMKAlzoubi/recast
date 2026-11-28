@@ -1,6 +1,6 @@
 # Recast: new name, petal screen, AI connection and datasheet extras
 
-Date: 2026-11-28. Follows `2026-11-27-convertr-design.md`. Mockup: `docs/design/mockup-v2.html` (screenshot `mockup-v2.png`).
+Date: 2026-11-28. Follows `2026-11-27-convertr-design.md`. Mockup: `docs/design/mockup-v3.html` (screenshot `mockup-v3.png`).
 
 ## Why
 
@@ -11,7 +11,7 @@ They left the calls to the builder ("I'll leave everything up to you"). Every ch
 ## Goals
 
 1. **New name and logo:** "Recast" with a rosette logo, replacing "convertr" everywhere a user sees it.
-2. **Petal screen:** a drop circle in the middle; after a drop, petals around it, one per target format. The circle's rim is the progress ring while converting.
+2. **The flower is the window:** no rectangle and no title bar. The window's edge is a circle with petals around it, one per target format, and the desktop shows between the petals. The circle's rim is the progress ring while converting.
 3. **AI connection:** an MCP tool that runs locally, so Claude Desktop and Claude Code can convert files and read the results themselves.
 4. **Datasheet extras:**
    - an estimated token count;
@@ -35,11 +35,14 @@ They left the calls to the builder ("I'll leave everything up to you"). Every ch
 
 ## Approaches
 
-### Petal screen
+### Flower window
 
-- **A. Custom-painted Qt widget.** One `QWidget` with `QPainterPath` petals, hit testing and keyboard focus. Fits the existing PySide6 Widgets app and theme tokens, and adds no dependency. **Chosen.**
-- B. Qt Quick/QML. Easier animation, but it is a second UI technology beside the Widgets app, and theming would be done twice.
-- C. QGraphicsView scene. Works, but it is more machinery than one circle and twelve petals need.
+- **A. A frameless, translucent Qt window, custom-painted.**
+  - One `QWidget` with `Qt.FramelessWindowHint` and `WA_TranslucentBackground` paints the circle and petals with `QPainterPath`, and paints its own soft shadow.
+  - Windows passes clicks on fully transparent pixels to whatever is behind, so the gaps between petals behave like desktop.
+  - No new dependency. **Chosen.**
+- B. Qt Quick/QML. Easier animation, but it would be a second UI technology beside the Widgets app, and theming would be done twice.
+- C. A normal rectangular window with the flower drawn inside: the first mockup. Rejected by the owner, who wants the petals to be the window's edge.
 
 ### AI connection
 
@@ -65,39 +68,53 @@ They left the calls to the builder ("I'll leave everything up to you"). Every ch
   - The installer removes the old `convertr` tool and shortcut.
 - **Theirs:** renaming the GitHub repo `AhmedMKAlzoubi/convertr` → `recast`. GitHub redirects the old URL. It is an outward-facing change, so it is asked for at the time, not assumed.
 
-### 2. Petal screen
+### 2. The flower is the window
 
-What the user sees is in the mockup. Behaviour:
+What the user sees is in `mockup-v3`. There is no rectangle and no title bar: the circle and its petals are the window's edge.
 
+- **Window basics:**
+  - The window is a transparent square, about 460 × 460 px at 100% scaling. Only the circle, petals, rim buttons and shadow are painted; the rest is click-through.
+  - Drag the circle (not a button) to move the window. The position is remembered.
+  - Rim buttons are small round buttons on the circle's edge at the upper right, between petals: options (gear), minimize, close.
+  - Esc closes the options card; Alt+F4 closes the window as usual.
+  - The window appears in the taskbar and Alt+Tab with the Recast icon. Windows Snap layouts don't apply to a shaped window; that's accepted.
+  - Scales with Windows display scaling. The flower is never smaller than a size where 11 petal labels still fit (builder's call: circle about 208 px across).
 - **Empty:**
-  - A dashed circle with "Drop files / or folders / Browse…" and faint dashed petal outlines.
-  - The whole window accepts drops. During a drag over the window the circle turns accent-soft.
+  - The circle shows "Drop files / or folders / Browse…" with closed buds around it.
+  - Dropping anywhere on the flower works. While files are dragged over it, the circle turns accent-soft.
 - **After a drop:**
-  - One chip per source type above the circle, e.g. "PDF 12 → md". Unconvertible types get a dashed "skipped" chip.
-  - The selected chip's type fills the circle (type, file count, and token estimate for PDFs).
-  - Its targets become petals, evenly spaced from the top, clockwise in the registry's order. The filled petal is the current choice.
+  - The buds open into petals, one per target format of the current file type. They are spaced evenly from the top, clockwise, in the registry's order.
+  - The filled petal is the choice, remembered per type as today. Clicking a petal chooses it.
+  - The circle shows the type, the file count, the token estimate for PDFs, Convert, and Clear.
+- **Several types in one drop:**
+  - ‹ › arrows in the circle switch the current type, with dots showing which one of how many. Each type keeps its own choice.
+  - The circle line reads e.g. "40 of 55 files · 1 skipped"; skipped types are listed in the tooltip.
+  - "Convert 55" converts every type at once.
 - **Petals:**
   - Short labels: Markdown, Word · clean, Word · layout, JPG…
   - The tooltip gives the full name and a one-line hint, e.g. "Word, clean structure: right reading order, real tables".
-  - Clicking a petal chooses it and remembers it per type, as today.
-  - Up to 12 petals. If a type ever has more, the 12th petal is "More…" and opens a list (no type has more today; images have 11).
+  - Up to 12 petals. If a type ever has more, the 12th is "More…" and opens a list (no type has more today; images have 11).
+- **Options (gear):**
+  - A small card opens beside the flower: a separate popup window, not part of the shape.
+  - It holds the options for the current type that apply (save images, verify tables, page range, split, combine images into one PDF) and the theme choice (follow Windows, light, dark).
+  - It closes when you click elsewhere.
 - **Keyboard and accessibility:**
-  - Tab moves between the chips, the petal ring and the buttons.
-  - Arrow keys move the choice around the ring, and Enter converts.
-  - Every petal has an accessible name.
-- **Options** sit under the circle and only show when they apply, as today: save images, verify tables, page range, combine images into one PDF.
+  - Tab moves between the circle's controls, the petal ring and the rim buttons.
+  - Arrow keys move the choice around the ring; Enter converts.
+  - Every petal and rim button has an accessible name.
 - **Converting:**
-  - The circle's rim is the progress ring, driven by the same numbers as today's bar, estimate-first included.
-  - The center shows "3 of 12" and the time left.
-  - The "Loading Docling's reading models…" line and the log of the last files sit under the circle.
+  - The other petals fold back into the circle, and the chosen petal stays to show where the files are going.
+  - A ring just inside the circle's edge is the progress, driven by today's numbers, estimate-first included.
+  - The center shows "3 of 12", the time left, and the page; the model-loading message shows there too while models load.
+  - Cancel is a text button in the circle. The full list of recent files is in the circle's tooltip.
 - **Done:**
-  - A check mark with the counts.
-  - The Markdown token total, and split parts if any.
-  - Problems listed as today; Open folder; Convert more.
-- **Motion:** petals open over 160 ms, staggered by 15 ms each. They are drawn growing from the circle, without bounce. With Windows animations turned off, they appear without motion.
-- **Window:**
-  - Default size about 560 × 640.
-  - The flower scales with the window and never goes below a diameter where 11 labels still fit (builder's call: about 380 px).
+  - The circle shows a check mark, the counts, the Markdown token total and split parts, and Open folder.
+  - "Or drop more files" starts over.
+  - Problems open in a card like the options card, and are written to `recast-log.txt` as today.
+- **Motion:**
+  - Petals open from the buds over 160 ms, staggered by 15 ms, and fold back the same way, without bounce.
+  - With Windows animations turned off, they change without motion.
+- **Fallback:** if a translucent window isn't supported (remote desktop without composition), Recast draws the same flower inside a plain window with the paper background.
 
 ### 3. AI connection (MCP)
 
@@ -141,7 +158,7 @@ What the user sees is in the mockup. Behaviour:
 
 ## Left to the builder
 
-- Petal geometry, label sizing and exact animation curves, within the mockup's look.
+- Petal geometry, label sizing, shadow and exact animation curves, within the mockup's look.
 - Icon rendering pipeline: SVG → PNG sizes → `.ico` with Pillow, which is already installed.
 - How progress events reach the MCP client.
 - Ordering the work: rename first (it touches every file), then the petal screen, the MCP server and the extras. Each lands as its own commit with tests.
