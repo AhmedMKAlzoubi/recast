@@ -4,7 +4,7 @@ A Windows desktop app that converts files and whole folders between formats: dro
 
 It was built for one job first: turning long datasheet PDFs into compact Markdown that an AI assistant can read, without scrambling the pin tables, electrical characteristics and register maps. Docling does that part, on an NVIDIA GPU when there is one.
 
-![Recast window](docs/design/mockup.png)
+![Recast: drop files on the circle, pick a petal](docs/design/recast.png)
 
 ## Install
 
