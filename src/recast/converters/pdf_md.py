@@ -37,8 +37,26 @@ def _on_docling_progress(ev) -> None:
         report_progress(ev.completed_pages, ev.total_pages)
 
 
-def convert_document(src: Path, save_images: bool):
-    doc = _converter(save_images).convert(src, progress_callback=_on_docling_progress).document
+def _page_range(src: Path, pages: tuple[int, int] | None) -> tuple[int, int] | None:
+    """Checked against the PDF before Docling starts, so a wrong range fails at once and clearly."""
+    if pages is None or ext_of(src) != "pdf":
+        return None
+    import pypdfium2 as pdfium
+
+    doc = pdfium.PdfDocument(src)
+    try:
+        n = len(doc)
+    finally:
+        doc.close()
+    if pages[0] > n:
+        raise ValueError(f"pages {pages[0]}-{pages[1]}: this PDF has {n} pages")
+    return pages[0], min(pages[1], n)
+
+
+def convert_document(src: Path, save_images: bool, pages: tuple[int, int] | None = None):
+    rng = _page_range(src, pages)
+    kw = {"page_range": rng} if rng else {}
+    doc = _converter(save_images).convert(src, progress_callback=_on_docling_progress, **kw).document
     tidy(doc)
     return doc
 
@@ -138,9 +156,9 @@ def render_markdown(doc, opts: Options, flagged: Mapping[str, int], images_dir: 
             return create_ser_result(text=text, span_source=item)
 
     pages = []
-    for n in range(1, max(doc.num_pages(), 1) + 1):
+    for n in sorted(doc.pages) or [1]:  # the PDF's own page numbers, also when only a range was converted
         ser = MarkdownDocSerializer(doc=doc, table_serializer=Tables(), picture_serializer=Pictures(),
-                                    params=MarkdownParams(pages={n} if doc.num_pages() else None,
+                                    params=MarkdownParams(pages={n} if doc.pages else None,
                                                           escape_html=False, escape_underscores=False))
         body = _SUPERSCRIPT_BUS.sub(r"I2\1", ser.serialize().text.strip())
         pages.append(f"<!-- page {n} -->\n\n{body}" if body else f"<!-- page {n} -->")
@@ -149,12 +167,31 @@ def render_markdown(doc, opts: Options, flagged: Mapping[str, int], images_dir: 
 
 @converter(["pdf", "pptx", "png", "jpg", "tiff", "bmp", "webp"], ["md"], lane="docling")
 def to_markdown(srcs: tuple[Path, ...], dst: Path, opts: Options) -> list[str]:
+    from ..split import estimate_tokens, split_markdown, write_parts
+
     src = srcs[0]
-    doc = convert_document(src, opts.save_images)
+    doc = convert_document(src, opts.save_images, opts.pages)
     flagged, warnings = _check_tables(doc, src, opts)
     images_dir = dst.parent / f"{dst.stem}_images" if opts.save_images else None
-    dst.write_text(render_markdown(doc, opts, flagged, images_dir), encoding="utf-8")
+    md = render_markdown(doc, opts, flagged, images_dir)
+    if opts.split_tokens and estimate_tokens(md) > opts.split_tokens:
+        write_parts(dst, split_markdown(md, opts.split_tokens))  # the parts replace the single file
+    else:
+        dst.write_text(md, encoding="utf-8")
     return warnings
+
+
+def estimate_pdf_tokens(pdf: Path) -> int:
+    """Rough Markdown size before converting, from the PDF's own text layer (0 for scans)."""
+    import pypdfium2 as pdfium
+
+    from ..split import estimate_tokens
+
+    doc = pdfium.PdfDocument(pdf)
+    try:
+        return estimate_tokens("".join(doc[i].get_textpage().get_text_range() for i in range(len(doc))))
+    finally:
+        doc.close()
 
 
 @converter(["pdf"], ["docx-clean"], lane="docling", needs=("pandoc",), out="docx")
@@ -170,7 +207,7 @@ def to_clean_docx(srcs: tuple[Path, ...], dst: Path, opts: Options) -> list[str]
     from .pandoc import _pandoc
 
     src = srcs[0]
-    doc = convert_document(src, True)  # figure images are needed to embed them
+    doc = convert_document(src, True, opts.pages)  # figure images are needed to embed them
     flagged, warnings = _check_tables(doc, src, opts)
     doc.delete_items(node_items=[p for p in doc.pictures if _is_decoration(p, doc)])
     for table in doc.tables:

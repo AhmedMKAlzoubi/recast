@@ -30,13 +30,14 @@ class Report:
     failed: list[tuple[Job, str]] = field(default_factory=list)
     warnings: list[tuple[Job, str]] = field(default_factory=list)
     cancelled: list[Job] = field(default_factory=list)
+    outputs: dict[Path, list[Path]] = field(default_factory=dict)  # job.dst -> every file or folder it produced
 
 
 def _temp_dir(job: Job, token: str) -> Path:
     return job.dst.parent / f"~recast-{token}"
 
 
-def _execute(job: Job, opts: Options, hook=None, token: str | None = None) -> list[str]:
+def _execute(job: Job, opts: Options, hook=None, token: str | None = None) -> tuple[list[str], list[Path]]:
     """Convert into a private temp folder, then move results next to the real destination."""
     set_progress_hook(hook)
     empty = [s.name for s in job.sources if s.stat().st_size == 0]
@@ -47,15 +48,17 @@ def _execute(job: Job, opts: Options, hook=None, token: str | None = None) -> li
     tmp_dir.mkdir()
     try:
         warnings = job.route.fn(job.sources, tmp_dir / job.dst.name, opts) or []
-        if not (tmp_dir / job.dst.name).exists():
+        if not any(tmp_dir.iterdir()):
             raise RuntimeError("converter produced no output")
-        # main file first so it claims its planned name; siblings (extra CSVs, _images folders) follow
-        entries = sorted(tmp_dir.iterdir(), key=lambda p: p.name != job.dst.name)
+        # main file first so it claims its planned name; siblings (split parts, extra CSVs, _images folders) follow
+        entries = sorted(tmp_dir.iterdir(), key=lambda p: (p.name != job.dst.name, p.name))
+        outputs = []
         for entry in entries:
             # ponytail: a sibling that already exists gets " (n)"; links inside the main file still use the plain name
             target = unique_path(job.dst.parent / entry.name, set())
             entry.rename(target)
-        return list(warnings)
+            outputs.append(target)
+        return list(warnings), outputs
     finally:
         set_progress_hook(None)
         shutil.rmtree(tmp_dir, ignore_errors=True)
@@ -83,7 +86,7 @@ def run(
     def finish(job: Job, fut: Future) -> bool:
         """Record a finished job; returns True if its worker process pool broke."""
         try:
-            warnings = fut.result()
+            warnings, outputs = fut.result()
         except BrokenProcessPool:
             fail(job, "worker process crashed (this file or one converted alongside it)")
             shutil.rmtree(_temp_dir(job, tokens.pop(id(job), "")), ignore_errors=True)
@@ -93,6 +96,7 @@ def run(
             return False
         with lock:
             report.done.append(job)
+            report.outputs[job.dst] = outputs
             report.warnings.extend((job, w) for w in warnings)
         on_event(Event(job, "done", "; ".join(warnings)))
         return False

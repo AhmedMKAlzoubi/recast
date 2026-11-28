@@ -105,3 +105,21 @@ def test_report_progress_outside_a_run_is_harmless():
     from recast.registry import report_progress
 
     report_progress(1, 2)  # no hook set: nothing happens
+
+
+def test_outputs_recorded_when_a_converter_writes_several_files(tmp_path):
+    from recast.paths import Job
+    from recast.registry import Options, Route
+    from recast.runner import run
+
+    def two_parts(srcs, dst, opts):
+        for i in (1, 2):
+            (dst.parent / f"{dst.stem} (part {i} of 2).md").write_text(str(i))
+        return []
+
+    src = tmp_path / "a.pdf"
+    src.write_bytes(b"x")
+    job = Job((src,), tmp_path / "a.md", Route("pdf", "md", two_parts, "docling"), tmp_path)
+    report = run([job], Options())
+    assert report.done == [job] and sorted(p.name for p in report.outputs[job.dst]) == [
+        "a (part 1 of 2).md", "a (part 2 of 2).md"]

@@ -260,3 +260,33 @@ def test_clean_docx_tables_have_borders_and_figures_keep_their_size(tmp_path):
     assert "<w:tblBorders>" in table_style[: table_style.index("</w:style>")]  # grid lines on every table
     width = docx.Document(out).inline_shapes[0].width  # the block diagram is 150 mm wide in the PDF
     assert abs(width - Mm(150)) < Mm(15)
+
+
+def test_page_range_past_the_end_fails_clearly(tmp_path):
+    from recast.converters.pdf_md import to_markdown
+
+    with pytest.raises(ValueError, match="this PDF has 4 pages"):
+        to_markdown((FIX / "synthetic_datasheet.pdf",), tmp_path / "ds.md", Options(pages=(300, 400)))
+
+
+def test_estimate_pdf_tokens():
+    from recast.converters.pdf_md import estimate_pdf_tokens
+
+    assert 100 < estimate_pdf_tokens(FIX / "synthetic_datasheet.pdf") < 20_000
+
+
+@pytest.mark.slow
+def test_page_range_keeps_original_page_numbers(tmp_path):
+    from recast.converters.pdf_md import to_markdown
+
+    to_markdown((FIX / "synthetic_datasheet.pdf",), tmp_path / "ds.md", Options(pages=(2, 3)))
+    assert re.findall(r"<!-- page (\d+) -->", (tmp_path / "ds.md").read_text("utf-8")) == ["2", "3"]
+
+
+@pytest.mark.slow
+def test_split_writes_parts_instead_of_one_file(tmp_path):
+    from recast.converters.pdf_md import to_markdown
+
+    to_markdown((FIX / "synthetic_datasheet.pdf",), tmp_path / "ds.md", Options(split_tokens=200))
+    names = sorted(p.name for p in tmp_path.iterdir())
+    assert not (tmp_path / "ds.md").exists() and len(names) >= 2 and all("(part " in n for n in names)

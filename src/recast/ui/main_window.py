@@ -74,12 +74,17 @@ def _elapsed(seconds: float) -> str:
     return f"{s // 60} min {s % 60} s" if s >= 60 else f"{s} s"
 
 
+def _k(tokens: int) -> str:
+    return f"{tokens / 1000:.0f}k" if tokens >= 1000 else str(tokens)
+
+
 def _html(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 class MainWindow(QWidget):
     finished = Signal(object)  # runner.Report
+    tokens_ready = Signal()  # PDF token estimates computed in the background
 
     def __init__(self, settings: QSettings | None = None):
         super().__init__(None, Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
@@ -125,6 +130,9 @@ class MainWindow(QWidget):
         self.rim["close"].clicked.connect(self.close)
         self.options = OptionsCard(self, self.settings)
         self.options.theme_combo.currentIndexChanged.connect(self._theme_chosen)
+        self.options.changed.connect(lambda: self._refresh_dropped(petals=False))
+        self.token_cache: dict[Path, int] = {}
+        self.tokens_ready.connect(lambda: self._refresh_dropped(petals=False))
         self.problems = ProblemsCard(self)
         self.timer = QTimer(self, interval=500)
         self.timer.timeout.connect(self._refresh_progress)
@@ -258,6 +266,8 @@ class MainWindow(QWidget):
         lay.addWidget(self.done_icon)
         self.done_title = _label("", "title")
         lay.addWidget(self.done_title)
+        self.token_line = _label("", "small")
+        lay.addWidget(self.token_line)
         self.problems_btn = _button("", link=True)
         self.problems_btn.setProperty("tone", "warn")
         self.problems_btn.clicked.connect(lambda: self.problems.show_beside(self))
@@ -309,6 +319,26 @@ class MainWindow(QWidget):
         self.type_i = min(self.type_i, max(len(self.types) - 1, 0))
         self._show("dropped" if self.types else "empty")
         self._refresh_dropped()
+        self._estimate_tokens(self.found.get("pdf", []))
+
+    def _estimate_tokens(self, pdfs: list[Path]) -> None:
+        """Token estimates from the PDFs' text layer, off the UI thread so a big drop doesn't freeze the window."""
+        todo = [p for p in pdfs if p not in self.token_cache]
+        if not todo:
+            return
+        import threading
+
+        from ..converters.pdf_md import estimate_pdf_tokens
+
+        def work():
+            for p in todo:
+                try:
+                    self.token_cache[p] = estimate_pdf_tokens(p)
+                except Exception:  # noqa: BLE001 — an unreadable PDF just has no estimate
+                    self.token_cache[p] = 0
+            self.tokens_ready.emit()
+
+        threading.Thread(target=work, daemon=True).start()
 
     def clear(self) -> None:
         self.paths, self.found, self.types, self.type_i = [], {}, [], 0
@@ -396,11 +426,14 @@ class MainWindow(QWidget):
         skipped = sum(len(v) for e, v in self.found.items() if e not in self.types)
         files = f"{n_type} file{'s' if n_type != 1 else ''}"
         line = f"{n_type} of {n_all} files" if many else files
+        if ext == "pdf" and (tok := sum(self.token_cache.get(p, 0) for p in self.found[ext])):
+            line += f" · ≈ {_k(tok)} tokens"
         self.count_line.setText(line + (f" · {skipped} skipped" if skipped else ""))
         self.count_line.setToolTip("Can't be converted: " + ", ".join(
             f".{e}" if e else "no extension" for e in self.unconvertible_exts()) if skipped else "")
         self.convert_btn.setText(f"Convert {n_all}" if many else "Convert")
         self._options_for_current()
+        self.convert_btn.setEnabled(self._pages_valid())
 
     # ---------- options ----------
     def _applies(self) -> dict[str, bool]:
@@ -408,11 +441,25 @@ class MainWindow(QWidget):
         target = self.choice.get(ext, "")
         to_md = target == "md" and ext in DOCLING_SOURCES
         return {"save_images": to_md, "verify_tables": to_md and ext == "pdf",
-                "combine": ext in IMAGE_EXTS and target == "pdf", "theme": True}
+                "combine": ext in IMAGE_EXTS and target == "pdf", "theme": True,
+                "pages": ext == "pdf" and target in ("md", "docx-clean"), "split": to_md}
 
     def _options_for_current(self) -> None:
         ext = self.current_type()
         self.options.show_for(ext, short_label(ext, self.choice[ext]) if ext else "", self._applies())
+
+    def _pages_apply(self) -> bool:
+        return "pdf" in self.types and self.choice.get("pdf") in ("md", "docx-clean")
+
+    def _pages_valid(self) -> bool:
+        """The pages field must parse whenever a PDF in the drop uses it, whichever type is on screen."""
+        from ..split import parse_pages
+
+        try:
+            parse_pages(self.options.pages.text()) if self._pages_apply() else None
+            return True
+        except ValueError:
+            return False
 
     def options_card(self) -> OptionsCard:
         self._options_for_current()
@@ -423,8 +470,14 @@ class MainWindow(QWidget):
 
     def _options(self) -> Options:
         box = self.options.boxes
+        pages = None
+        if self._pages_apply():
+            from ..split import parse_pages
+
+            pages = parse_pages(self.options.pages.text())
         return Options(save_images=box["save_images"].isChecked(), verify_tables=box["verify_tables"].isChecked(),
-                       combine_images=self.combine_visible() and box["combine"].isChecked())
+                       combine_images=self.combine_visible() and box["combine"].isChecked(), pages=pages,
+                       split_tokens=self.options.split_k.value() * 1000 if box["split"].isChecked() else 0)
 
     # ---------- run ----------
     def start(self) -> None:
@@ -529,6 +582,11 @@ class MainWindow(QWidget):
         self.report, self.logs = report, logs
         n = len(report.done)
         self.done_title.setText(f"{n} converted" + (f" · {len(report.cancelled)} cancelled" if report.cancelled else ""))
+        mds = [p for outs in report.outputs.values() for p in outs if p.suffix == ".md" and p.is_file()]
+        tok = sum(p.stat().st_size for p in mds) // 4  # bytes ~ characters: the same rough estimate as before
+        parts = sum(1 for p in mds if " (part " in p.name)
+        self.token_line.setText(f"Markdown ≈ {_k(tok)} tokens" + (f" · {parts} parts" if parts else ""))
+        self.token_line.setVisible(bool(mds))
         warned = {id(j) for j, _ in report.warnings}
         issues = [(f"<b>{_html(j.sources[0].name)}</b> · {_html(r)}", "bad") for j, r in report.failed]
         issues += [(f"<b>{_html(j.sources[0].name)}</b> · {_html(w)}", "warn") for j, w in report.warnings]

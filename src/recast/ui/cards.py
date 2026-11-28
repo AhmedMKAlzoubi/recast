@@ -1,10 +1,13 @@
 """Small popup cards beside the flower: options (gear) and the problems list (done page)."""
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget,
+    QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QScrollArea, QSpinBox, QVBoxLayout,
+    QWidget,
 )
+
+from ..split import parse_pages
 
 THEMES = [("system", "Follow Windows"), ("light", "Light"), ("dark", "Dark")]
 
@@ -46,6 +49,8 @@ class Card(QWidget):
 class OptionsCard(Card):
     """Options for the current file type, plus the theme. Only options that apply are shown."""
 
+    changed = Signal()
+
     def __init__(self, parent: QWidget, settings):
         super().__init__(parent, 220)
         self.settings = settings
@@ -63,6 +68,32 @@ class OptionsCard(Card):
             box.toggled.connect(lambda on, k=key: settings.setValue(f"opt/{k}", "true" if on else "false"))
             self.box.addWidget(box)
             self.rows[name], self.boxes[name] = box, box
+        # PDFs: one page range for every PDF in the drop
+        row = QWidget()
+        rl = QHBoxLayout(row)
+        rl.setContentsMargins(0, 0, 0, 0)
+        rl.addWidget(QLabel("Pages"))
+        self.pages = QLineEdit(placeholderText="all", objectName="field")
+        self.pages.setToolTip("All pages, or a range like 40-60")
+        self.pages.textChanged.connect(self._check_pages)
+        rl.addWidget(self.pages, 1)
+        self.box.addWidget(row)
+        self.rows["pages"] = row
+        # Markdown: split into parts under a token budget
+        row = QWidget()
+        rl = QHBoxLayout(row)
+        rl.setContentsMargins(0, 0, 0, 0)
+        split = QCheckBox("Split over")
+        split.setToolTip("Split long Markdown into parts, cut between pages, never inside a table")
+        split.setChecked(settings.value("opt/split", "false") == "true")
+        split.toggled.connect(lambda on: settings.setValue("opt/split", "true" if on else "false"))
+        self.split_k = QSpinBox(suffix="k tokens", minimum=10, maximum=2000, singleStep=10)
+        self.split_k.setValue(int(settings.value("opt/split_k", 150)))
+        self.split_k.valueChanged.connect(lambda v: settings.setValue("opt/split_k", v))
+        rl.addWidget(split)
+        rl.addWidget(self.split_k, 1)
+        self.box.addWidget(row)
+        self.rows["split"], self.boxes["split"] = row, split
         self.app_heading = self.heading("App")
         row = QWidget()
         rl = QHBoxLayout(row)
@@ -81,6 +112,23 @@ class OptionsCard(Card):
         self.title.setText(f"{ext.upper()} → {target}" if ext else "Options")
         for name, row in self.rows.items():
             row.setVisible(applies.get(name, name == "theme"))
+
+    def page_range(self) -> tuple[int, int] | None:
+        """The pages field, parsed; raises ValueError if it isn't a range."""
+        return parse_pages(self.pages.text()) if not self.rows["pages"].isHidden() else None
+
+    def pages_ok(self) -> bool:
+        try:
+            self.page_range()
+            return True
+        except ValueError:
+            return False
+
+    def _check_pages(self) -> None:
+        self.pages.setProperty("bad", not self.pages_ok())
+        self.pages.style().unpolish(self.pages)
+        self.pages.style().polish(self.pages)
+        self.changed.emit()
 
     def visible_options(self) -> list[str]:
         return [n for n, row in self.rows.items() if not row.isHidden()]

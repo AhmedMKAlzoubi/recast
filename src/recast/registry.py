@@ -14,6 +14,8 @@ class Options:
     save_images: bool = False
     verify_tables: bool = False
     combine_images: bool = False
+    pages: tuple[int, int] | None = None  # PDFs: first and last page, 1-based; None = all
+    split_tokens: int = 0  # Markdown: split into parts under this many (estimated) tokens; 0 = never
 
 
 Converter = Callable[[tuple[Path, ...], Path, Options], list[str]]

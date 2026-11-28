@@ -218,3 +218,46 @@ def test_options_card_shows_only_relevant_options(tmp_path, settings):
     w.add_paths([tmp_path / "d.pdf"])
     names = w.options_card().visible_options()
     assert {"save_images", "verify_tables", "theme"} <= set(names) and "combine" not in names
+
+
+def test_pages_field_checks_its_input(tmp_path, settings):
+    from recast.ui.main_window import MainWindow
+
+    (tmp_path / "d.pdf").write_bytes(b"x")
+    w = MainWindow(settings)
+    w.add_paths([tmp_path / "d.pdf"])
+    card = w.options_card()
+    assert {"pages", "split"} <= set(card.visible_options())
+    card.pages.setText("abc")
+    assert not w.convert_btn.isEnabled()
+    card.pages.setText("2-3")
+    assert w.convert_btn.isEnabled() and w._options().pages == (2, 3)
+    card.boxes["split"].setChecked(True)
+    card.split_k.setValue(120)
+    assert w._options().split_tokens == 120_000
+
+
+def test_pdf_token_estimate_shows_on_the_circle(tmp_path, settings):
+    import shutil
+
+    from recast.ui.main_window import MainWindow
+
+    shutil.copy(Path(__file__).parent / "fixtures" / "synthetic_datasheet.pdf", tmp_path / "ds.pdf")
+    w = MainWindow(settings)
+    w.add_paths([tmp_path / "ds.pdf"])
+    wait_for(w.tokens_ready, 10000)
+    assert "≈" in w.count_line.text() and "tokens" in w.count_line.text()
+
+
+def test_bad_pages_block_convert_from_any_type(tmp_path, settings):
+    from recast.ui.main_window import MainWindow
+
+    (tmp_path / "d.pdf").write_bytes(b"x")
+    make_png(tmp_path / "a.png")
+    w = MainWindow(settings)
+    w.add_paths([tmp_path])
+    while w.current_type() != "pdf":
+        w.next_type()
+    w.options_card().pages.setText("abc")
+    w.next_type()  # now on PNG, where the pages row is hidden
+    assert w.current_type() == "png" and not w.convert_btn.isEnabled()

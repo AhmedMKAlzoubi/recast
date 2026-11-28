@@ -73,3 +73,7 @@ QScrollBar::handle:vertical { background: $line_strong; border-radius: 3px; min-
 QScrollBar::add-line, QScrollBar::sub-line { height: 0; }
 QMessageBox, QProgressDialog, QFileDialog { background: $bg; }
 QToolTip { background: $surface; color: $ink; border: 1px solid $line_strong; padding: 4px 6px; }
+
+QLineEdit#field, QSpinBox { background: $sunken; border: 1px solid $line_strong; border-radius: 6px; padding: 3px 8px; }
+QLineEdit#field:focus, QSpinBox:focus { border-color: $accent_hi; }
+QLineEdit#field[bad="true"] { border-color: $bad; }
