@@ -106,3 +106,36 @@ def test_page_progress_reported(tmp_path):
     finally:
         set_progress_hook(None)
     assert seen and seen[-1] == (4, 4) and [d for d, _ in seen] == sorted(d for d, _ in seen)
+
+
+def small_doc():
+    """A hand-built Docling document: datasheet-style text, a captioned diagram and a page-corner logo."""
+    from docling_core.types.doc import BoundingBox, DocItemLabel, DoclingDocument, ProvenanceItem, Size
+
+    def prov(l, t, r, b):
+        return ProvenanceItem(page_no=1, bbox=BoundingBox(l=l, t=t, r=r, b=b), charspan=(0, 0))
+
+    doc = DoclingDocument(name="t")
+    doc.add_page(page_no=1, size=Size(width=595, height=842))
+    doc.add_text(label=DocItemLabel.TEXT, prov=prov(50, 100, 500, 120),
+                 text="Hold PDR_ON high. SWD & JTAG. VDD < 3.6 V. Up to 3 I 2 C and 2 I 2 S interfaces.")
+    doc.add_picture(prov=prov(520, 30, 550, 46))  # 30 x 16 pt logo, no caption
+    cap = doc.add_text(label=DocItemLabel.CAPTION, text="Figure 5. Block diagram", prov=prov(50, 610, 300, 625))
+    doc.add_picture(prov=prov(50, 200, 500, 600), caption=cap)
+    return doc
+
+
+def test_identifiers_and_symbols_stay_plain():
+    from convertr.converters.pdf_md import render_markdown
+
+    md = render_markdown(small_doc(), Options(), {}, None)
+    assert "PDR_ON" in md and "\_" not in md
+    assert "SWD & JTAG" in md and "VDD < 3.6 V" in md and "&amp;" not in md and "&lt;" not in md
+    assert "3 I2C" in md and "2 I2S" in md and "I 2 C" not in md
+
+
+def test_page_decorations_are_dropped():
+    from convertr.converters.pdf_md import render_markdown
+
+    md = render_markdown(small_doc(), Options(), {}, None)
+    assert md.count("[figure") == 1 and "[figure: Figure 5. Block diagram]" in md

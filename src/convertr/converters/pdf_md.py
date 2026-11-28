@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import functools
+import re
 from pathlib import Path
 from typing import Mapping
 
 from ..registry import Options, converter, ext_of, report_progress
 
 WARNING_LINE = "> ⚠ convertr: this table may be wrong — check page {page}"
+DECORATION_PT2 = 40 * 40  # uncaptioned pictures smaller than this (logos, icons) are page decoration, not content
+_SUPERSCRIPT_BUS = re.compile(r"\bI 2 ([CS])")  # "I²C" comes out of PDFs as "I 2 C"
 
 
 @functools.cache
@@ -62,6 +65,9 @@ def render_markdown(doc, opts: Options, flagged: Mapping[str, int], images_dir: 
             if item.self_ref in doc_serializer.get_excluded_refs(**kwargs):
                 return create_ser_result()
             caption = item.caption_text(doc).strip()
+            box = item.prov[0].bbox if item.prov else None
+            if not caption and box is not None and box.width * box.height < DECORATION_PT2:
+                return create_ser_result()
             image = item.get_image(doc) if images_dir is not None else None
             if image is not None:
                 fig_no += 1
@@ -76,8 +82,9 @@ def render_markdown(doc, opts: Options, flagged: Mapping[str, int], images_dir: 
     pages = []
     for n in range(1, max(doc.num_pages(), 1) + 1):
         ser = MarkdownDocSerializer(doc=doc, table_serializer=Tables(), picture_serializer=Pictures(),
-                                    params=MarkdownParams(pages={n} if doc.num_pages() else None))
-        body = ser.serialize().text.strip()
+                                    params=MarkdownParams(pages={n} if doc.num_pages() else None,
+                                                          escape_html=False, escape_underscores=False))
+        body = _SUPERSCRIPT_BUS.sub(r"I2\1", ser.serialize().text.strip())
         pages.append(f"<!-- page {n} -->\n\n{body}" if body else f"<!-- page {n} -->")
     return "\n\n".join(pages) + "\n"
 
