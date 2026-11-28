@@ -41,6 +41,7 @@ From a local checkout: `.\install.ps1 -Source C:\path\to\convertr`
 - Tables become Markdown tables. Tables with merged cells become HTML tables inside the Markdown, so no value lands in the wrong column.
 - Repeated page headers and footers are removed. Pictures become a one-line `[figure: caption]`, which keeps the file small. Tick **Save images from PDFs** to keep them as files instead.
 - Every page starts with `<!-- page N -->`, so you can point the AI at a page.
+- Section headings keep their depth (3.9.1 sits under 3.9). Table-of-contents dot leaders, the padding that lines table columns up, and marks repeated in the same spot on every page are left out, so fewer tokens go to layout.
 - **Verify tables** (optional) checks every number and name in each table against the PDF's own text. A table that doesn't match gets a warning line above it and is listed in the summary.
 
 ## PDF to Word: two ways

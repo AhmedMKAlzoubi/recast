@@ -129,7 +129,7 @@ def test_identifiers_and_symbols_stay_plain():
     from convertr.converters.pdf_md import render_markdown
 
     md = render_markdown(small_doc(), Options(), {}, None)
-    assert "PDR_ON" in md and "\_" not in md
+    assert "PDR_ON" in md and r"\_" not in md
     assert "SWD & JTAG" in md and "VDD < 3.6 V" in md and "&amp;" not in md and "&lt;" not in md
     assert "3 I2C" in md and "2 I2S" in md and "I 2 C" not in md
 
@@ -139,6 +139,63 @@ def test_page_decorations_are_dropped():
 
     md = render_markdown(small_doc(), Options(), {}, None)
     assert md.count("[figure") == 1 and "[figure: Figure 5. Block diagram]" in md
+
+
+def datasheet_doc():
+    """Three pages with what real datasheets leave behind: a stray mark in the same corner of every page,
+    numbered section headings, and a table of contents with dot leaders."""
+    from docling_core.types.doc import (
+        BoundingBox, DocItemLabel, DoclingDocument, ProvenanceItem, Size, TableCell, TableData,
+    )
+
+    def prov(page, l, t, r, b):
+        return ProvenanceItem(page_no=page, bbox=BoundingBox(l=l, t=t, r=r, b=b), charspan=(0, 0))
+
+    doc = DoclingDocument(name="t")
+    for n in (1, 2, 3):
+        doc.add_page(page_no=n, size=Size(width=595, height=842))
+    cells = [TableCell(text=t, start_row_offset_idx=0, end_row_offset_idx=1, start_col_offset_idx=c,
+                       end_col_offset_idx=c + 1) for c, t in enumerate(
+                 ["3.9 FSMC . . . . . . . . . . . . . .", ". . . . . . . 21", "Notes....7"])]
+    doc.add_table(data=TableData(num_rows=1, num_cols=3, table_cells=cells), prov=prov(1, 50, 300, 500, 320))
+    doc.add_heading("3 Functional overview", prov=prov(1, 50, 100, 300, 115))
+    doc.add_heading("3.9.1 LCD parallel interface", prov=prov(2, 50, 100, 300, 115))
+    doc.add_heading("Features", prov=prov(2, 50, 400, 300, 415))
+    for n in (1, 2, 3):
+        doc.add_text(label=DocItemLabel.TEXT, text="191", prov=prov(n, 551, 762, 553, 767))
+        doc.add_text(label=DocItemLabel.TEXT, text="GI", prov=prov(n, 60 + n, 790, 90, 800))  # OCR of the logo
+        doc.add_text(label=DocItemLabel.TEXT, text=f"Supply current 191 mA on page {n}.", prov=prov(n, 50, 600, 500, 615))
+    doc.add_text(label=DocItemLabel.TEXT, text="191", prov=prov(2, 300, 500, 320, 510))  # elsewhere: content
+    return doc
+
+
+def test_tidy_drops_marks_repeated_in_the_same_spot():
+    from convertr.converters.pdf_md import render_markdown, tidy
+
+    doc = datasheet_doc()
+    tidy(doc)
+    md = render_markdown(doc, Options(), {}, None)
+    assert "GI" not in md and md.count("191") == 4  # 3 sentences + the one not in the corner
+
+
+def test_tidy_sets_heading_levels_from_section_numbers():
+    from convertr.converters.pdf_md import render_markdown, tidy
+
+    doc = datasheet_doc()
+    tidy(doc)
+    md = render_markdown(doc, Options(), {}, None)
+    assert "\n## 3 Functional overview" in md and "\n#### 3.9.1 LCD parallel interface" in md
+    assert "\n## Features" in md
+
+
+def test_tidy_removes_dot_leaders_and_tables_are_compact():
+    from convertr.converters.pdf_md import render_markdown, tidy
+
+    doc = datasheet_doc()
+    tidy(doc)
+    md = render_markdown(doc, Options(), {}, None)
+    assert "| 3.9 FSMC | 21 | Notes....7 |" in md and ". . ." not in md
+    assert "|---|---|---|" in md.replace(" ", "") and "  " not in md
 
 
 def test_clean_docx_route():

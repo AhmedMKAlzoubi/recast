@@ -38,7 +38,42 @@ def _on_docling_progress(ev) -> None:
 
 
 def convert_document(src: Path, save_images: bool):
-    return _converter(save_images).convert(src, progress_callback=_on_docling_progress).document
+    doc = _converter(save_images).convert(src, progress_callback=_on_docling_progress).document
+    tidy(doc)
+    return doc
+
+
+_LEADER = re.compile(r"\s*\.(?:\s*\.){4,}\s*")  # "Contents . . . . . . 21" dot leaders
+_SECTION_NO = re.compile(r"(\d+(?:\.\d+)*)\s+\S")  # "3.9.1 LCD parallel interface"
+MARK_MAX_CHARS = 4  # page marks Docling keeps as text: hidden "191" markers, the logo OCR'd as "GI"
+
+
+def tidy(doc) -> None:
+    """Datasheet clean-up Docling leaves to us, done in place on the document."""
+    from collections import defaultdict
+
+    from docling_core.types.doc import ContentLayer, DocItemLabel, SectionHeaderItem
+
+    # the same short text in the same spot on 3+ pages is page furniture, like a header or footer
+    spots = defaultdict(list)
+    for t in doc.texts:
+        if t.label == DocItemLabel.TEXT and t.prov and len(t.text.strip()) <= MARK_MAX_CHARS:
+            b = t.prov[0].bbox
+            spots[(t.text.strip(), round(b.l / 10), round(b.t / 10))].append(t)
+    for items in spots.values():
+        if len({t.prov[0].page_no for t in items}) >= 3:
+            for t in items:
+                t.content_layer = ContentLayer.FURNITURE
+
+    for t in doc.texts:
+        if isinstance(t, SectionHeaderItem) and (m := _SECTION_NO.match(t.text)):
+            t.level = min(m.group(1).count(".") + 1, 5)  # 3 -> ##, 3.9 -> ###, 3.9.1 -> ####
+        if _LEADER.search(t.text):
+            t.text = _LEADER.sub(" ", t.text).strip()
+    for table in doc.tables:
+        for c in table.data.table_cells:
+            if _LEADER.search(c.text):
+                c.text = _LEADER.sub(" ", c.text).strip()
 
 
 def _is_decoration(item, doc) -> bool:
@@ -76,8 +111,9 @@ def render_markdown(doc, opts: Options, flagged: Mapping[str, int], images_dir: 
                 return create_ser_result()
             if any(c.row_span > 1 or c.col_span > 1 for c in item.data.table_cells):
                 text = item.export_to_html(doc=doc)  # pipe tables cannot express merged cells
-            else:
+            else:  # without the column-aligning padding: a quarter of a datasheet's characters
                 text = super().serialize(item=item, doc_serializer=doc_serializer, doc=doc, **kwargs).text
+                text = re.sub(r"-{3,}", "---", re.sub(r" {2,}", " ", text))
             if item.self_ref in flagged:
                 text = WARNING_LINE.format(page=flagged[item.self_ref]) + "\n\n" + text
             return create_ser_result(text=text, span_source=item)
