@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import os
-import time
 from collections import Counter
 from pathlib import Path
 
@@ -18,6 +17,7 @@ from .. import tools
 from ..paths import plan_jobs, scan
 from ..registry import IMAGE_EXTS, Options, targets_for
 from . import theme
+from .progress import Progress
 from .settings import open_settings
 from .worker import RunWorker
 
@@ -65,36 +65,17 @@ def _html(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-PACE_S, LOAD_S = 2.0, 30.0  # first-run guesses (s per PDF page, Docling model load); measured values replace them
-
-
-def _page_count(job) -> int | None:
-    """Pages of a PDF on the Docling lane, so its progress can be estimated before Docling reports any."""
-    if job.route.lane != "docling" or job.route.src != "pdf":
-        return None
-    try:
-        import pypdfium2 as pdfium
-
-        doc = pdfium.PdfDocument(job.sources[0])
-        try:
-            return len(doc)
-        finally:
-            doc.close()
-    except Exception:
-        return None
-
-
 class MainWindow(QMainWindow):
     finished = Signal(object)  # runner.Report
 
     def __init__(self, settings: QSettings | None = None):
         super().__init__()
         self.settings = settings or open_settings()
+        self.progress = Progress(self.settings)
         self.paths: list[Path] = []
         self.combos: dict[str, QComboBox] = {}
         self.thread: QThread | None = None
         self.worker: RunWorker | None = None
-        self.models_loaded = False  # Docling keeps its models in memory once loaded
         self.setWindowTitle("Recast")
         self.setAcceptDrops(True)
         self.resize(640, 500)
@@ -504,88 +485,36 @@ class MainWindow(QMainWindow):
             self.cancel_btn.setText("Stopping after current files…")
 
     def prepare_progress(self, jobs) -> None:
-        self.total, self.finished_count, self.t0 = len(jobs), 0, time.monotonic()
-        self.running: dict[int, dict] = {}
-        self.durations: list[float] = []
+        self.progress.prepare(jobs)
         self._clear_log()
         self.bar.setRange(0, 1000)
         self.bar.setValue(0)
         self._update_count()
         self.cancel_btn.setEnabled(True)
         self.cancel_btn.setText("Cancel")
-        self.now_label.setText("Starting…")
         self.timer.start()
         self._refresh_progress()
         self._show("progress")
 
     def eta_text(self) -> str:
-        """Time left, from the real pace: seconds per page for paged files, files per second for the rest."""
-        now = time.monotonic()
-        left, partial = 0.0, False
-        for r in self.running.values():
-            if r["pages"] and r["first"] and r["pages"][0] > r["first"][1]:
-                d, t = r["pages"]
-                per_page = (now - r["first"][0]) / (d - r["first"][1])
-                left += max((t - d) * per_page - (now - r["last"]), 0)
-            elif r["n"]:  # no measured pace on this file yet: page count x remembered pace
-                left += max(self._expected(r) - (now - r["start"]), 0)
-            elif self.durations:
-                left += max(sum(self.durations) / len(self.durations) - (now - r["start"]), 0)
-            else:
-                return "estimating time left…"
-        waiting = self.total - self.finished_count - len(self.running)
-        if waiting:
-            if self.finished_count:
-                left += waiting * (now - self.t0) / self.finished_count
-            else:
-                partial = True
-        if left < 45:
-            text = "less than a minute left"
-        elif left < 90:
-            text = "about 1 min left"
-        else:
-            text = f"about {round(left / 60)} min left"
-        return text + (" on this file" if partial else "")
-
-    def _pace(self) -> float:
-        return float(self.settings.value("pace/page", PACE_S))
-
-    def _load_s(self) -> float:
-        return float(self.settings.value("pace/load", LOAD_S))
-
-    def _expected(self, r: dict) -> float:
-        """Seconds a paged file should take, model loading included while the models are not in memory."""
-        return r["n"] * self._pace() + (0 if self.models_loaded else self._load_s())
-
-    def _fraction(self, r: dict, now: float) -> float:
-        """How far into the file: Docling's page count once it reports, a time-based guess until then.
-
-        The guess keeps the bar moving from the first second; the bar never moves backwards."""
-        if r["pages"]:
-            f = r["pages"][0] / r["pages"][1]
-        else:
-            avg = self._expected(r) if r["n"] else (
-                sum(self.durations) / len(self.durations) if self.durations else 20.0)
-            f = min((now - r["start"]) / avg, 0.95)
-        r["shown"] = max(r["shown"], f)
-        return r["shown"]
+        return self.progress.eta_text()
 
     def _refresh_progress(self) -> None:
-        now = time.monotonic()
-        within = sum(self._fraction(r, now) for r in self.running.values())
-        self.bar.setValue(int(1000 * (self.finished_count + within) / max(self.total, 1)))
-        loading = [r for r in self.running.values() if r["docling"]] if not self.models_loaded else []
-        self.load_box.setVisible(bool(loading))
-        if loading:
-            waited = now - min(r["start"] for r in loading)
-            self.load_bar.setValue(int(1000 * min(waited / self._load_s(), 0.95)))
-        elapsed = _elapsed(time.monotonic() - self.t0)
-        self.elapsed_label.setText(elapsed if not self.running and not self.finished_count
-                                   else f"{elapsed} · {self.eta_text()}")
+        p = self.progress
+        self.bar.setValue(int(1000 * p.fraction()))
+        loading = p.loading_models()
+        self.load_box.setVisible(loading is not None)
+        if loading is not None:
+            self.load_bar.setValue(int(1000 * loading))
+        name = p.now_text()
+        self.now_label.setText(name if loading is not None or name == "Starting…" else f"Now: {_html(name)}")
+        elapsed = _elapsed(p.elapsed())
+        self.elapsed_label.setText(elapsed if not p.running and not p.finished else f"{elapsed} · {p.eta_text()}")
 
     def _update_count(self) -> None:
-        self.count_label.setText(f"{self.finished_count} <span style='font-size:13pt; font-weight:400; "
-                                 f"color:{self.tokens['muted']}'>of {self.total}</span>")
+        done, total = self.progress.counts
+        self.count_label.setText(f"{done} <span style='font-size:13pt; font-weight:400; "
+                                 f"color:{self.tokens['muted']}'>of {total}</span>")
 
     def _clear_log(self) -> None:
         while self.log_box.count():
@@ -606,35 +535,11 @@ class MainWindow(QMainWindow):
             self.log_box.takeAt(self.log_box.count() - 1).widget().deleteLater()
 
     def _on_event(self, ev) -> None:
-        name = ev.job.sources[0].name if len(ev.job.sources) == 1 else f"{len(ev.job.sources)} images"
-        arrow = f"{name} → .{ev.job.route.dst}"
-        now, bold = time.monotonic(), f"<b style='color:{self.tokens['ink']}'>{_html(name)}</b>"
-        if ev.status == "started":
-            self.running[id(ev.job)] = {"start": now, "pages": None, "first": None, "last": now, "shown": 0.0,
-                                        "n": _page_count(ev.job), "docling": ev.job.route.lane == "docling"}
-            self.now_label.setText(f"Now: {bold}")
-        elif ev.status == "progress" and id(ev.job) in self.running:
-            r = self.running[id(ev.job)]
-            if not self.models_loaded:  # remember how long loading took, for the next first run
-                self.models_loaded = True
-                self.settings.setValue("pace/load", max(now - r["start"] - ev.progress[0] * self._pace(), 5.0))
-            r["pages"], r["last"] = ev.progress, now
-            r["first"] = r["first"] or (now, ev.progress[0])  # pace is measured from the first page on
-            if ev.progress[0] > r["first"][1]:
-                self.settings.setValue("pace/page", (now - r["first"][0]) / (ev.progress[0] - r["first"][1]))
-            self.now_label.setText(f"Now: {bold} · page {ev.progress[0]} of {ev.progress[1]}")
-        elif ev.status in ("done", "failed"):
-            r = self.running.pop(id(ev.job), None)
-            if r:
-                self.durations.append(now - r["start"])
-                self.models_loaded |= r["docling"] and ev.status == "done"
-            self.finished_count += 1
-            self._update_count()
+        self.progress.on_event(ev)
+        self._update_count()
         self._refresh_progress()
-        if ev.status == "done":
-            self._log("warn" if ev.detail else "ok", arrow + (f" · {ev.detail}" if ev.detail else ""))
-        elif ev.status == "failed":
-            self._log("bad", f"{arrow} · {ev.detail}")
+        if ev.status in ("done", "failed"):
+            self._log(*self.progress.recent[0])
 
     def _on_done(self, report, logs) -> None:
         self.timer.stop()
@@ -645,7 +550,7 @@ class MainWindow(QMainWindow):
         n = len(report.done)
         self.done_title.setText(f"{n} file{'s' if n != 1 else ''} converted")
         extra = f" · {len(report.cancelled)} cancelled" if report.cancelled else ""
-        self.done_sub.setText(f"in {_elapsed(time.monotonic() - self.t0)}{extra}")
+        self.done_sub.setText(f"in {_elapsed(self.progress.elapsed())}{extra}")
         warned = {id(j) for j, _ in report.warnings}
         for key, val in [("Converted", n), ("Failed", len(report.failed)), ("To check", len(warned)),
                          ("Skipped", len(self.skipped) + len(self.dropped))]:

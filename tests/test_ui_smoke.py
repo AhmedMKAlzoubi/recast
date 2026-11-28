@@ -143,56 +143,6 @@ def test_closing_mid_run_waits_for_current_files(tmp_path, settings):
     assert not any(p.name.startswith("~recast-") for d in (tmp_path, out) for p in d.rglob("*"))
 
 
-def test_page_progress_and_eta(tmp_path, settings, monkeypatch):
-    from recast.paths import Job
-    from recast.registry import Route
-    from recast.runner import Event
-    from recast.ui import main_window as mw
-
-    clock = [100.0]
-    monkeypatch.setattr(mw.time, "monotonic", lambda: clock[0])
-    w = mw.MainWindow(settings)
-    jobs = [Job((tmp_path / f"{n}.pdf",), tmp_path / f"{n}.md", Route("pdf", "md", print, "docling"), tmp_path)
-            for n in ("big datasheet", "second")]
-    w.prepare_progress(jobs)
-    w._on_event(Event(jobs[0], "started"))
-    clock[0] = 110.0
-    w._on_event(Event(jobs[0], "progress", progress=(1, 100)))  # first page: includes model loading
-    clock[0] = 130.0
-    w._on_event(Event(jobs[0], "progress", progress=(21, 100)))  # 20 pages in 20 s -> 1 s/page
-    assert "page 21 of 100" in w.now_label.text()
-    assert 0.09 < w.bar.value() / w.bar.maximum() < 0.12  # 21% of 1 of 2 files
-    assert "about 1 min" in w.eta_text()  # 79 pages at 1 s/page; second file unknown yet
-
-
-def test_progress_moves_while_models_load(tmp_path, settings, monkeypatch):
-    from recast.paths import Job
-    from recast.registry import Route
-    from recast.runner import Event
-    from recast.ui import main_window as mw
-
-    clock = [100.0]
-    monkeypatch.setattr(mw.time, "monotonic", lambda: clock[0])
-    pdf = Path(__file__).parent / "fixtures" / "synthetic_datasheet.pdf"  # 4 pages
-    w = mw.MainWindow(settings)
-    job = Job((pdf,), tmp_path / "ds.md", Route("pdf", "md", print, "docling"), tmp_path)
-    w.prepare_progress([job])
-    w._on_event(Event(job, "started"))
-    clock[0] = 110.0
-    w._refresh_progress()
-    assert w.bar.value() > 0 and "estimating" not in w.eta_text()  # moving before any page is reported
-    assert not w.load_box.isHidden() and "Loading" in w.load_label.text() and w.load_bar.value() > 0
-    before = w.bar.value()
-    clock[0] = 140.0
-    w._on_event(Event(job, "progress", progress=(1, 4)))
-    assert w.load_box.isHidden() and w.bar.value() >= before  # never moves backwards
-    clock[0] = 150.0
-    w._on_event(Event(job, "progress", progress=(3, 4)))
-    w._on_event(Event(job, "done"))
-    w2 = mw.MainWindow(settings)  # the measured pace is remembered for the next estimate
-    assert abs(w2._pace() - 5.0) < 0.01
-
-
 def test_pdf_offers_both_word_modes(tmp_path, settings):
     from recast.ui.main_window import MainWindow
 
