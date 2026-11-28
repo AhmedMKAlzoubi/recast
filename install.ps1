@@ -38,6 +38,8 @@ if ($Shortcut -eq "yes") {
     $exe = Join-Path (uv tool dir --bin) "recast.exe"
     $s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $programs "Recast.lnk"))
     $s.TargetPath = $exe
+    $ico = Join-Path (uv tool dir) "recast\Lib\site-packages\recast\ui\recast.ico"
+    if (Test-Path $ico) { $s.IconLocation = $ico }
     $s.Save()
     Write-Host "Start Menu shortcut created."
 }
