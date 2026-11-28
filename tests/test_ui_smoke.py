@@ -163,3 +163,14 @@ def test_page_progress_and_eta(tmp_path, settings, monkeypatch):
     assert "page 21 of 100" in w.now_label.text()
     assert 0.09 < w.bar.value() / w.bar.maximum() < 0.12  # 21% of 1 of 2 files
     assert "about 1 min" in w.eta_text()  # 79 pages at 1 s/page; second file unknown yet
+
+
+def test_pdf_offers_both_word_modes(tmp_path, settings):
+    from convertr.ui.main_window import MainWindow
+
+    (tmp_path / "ds.pdf").write_bytes(b"x")
+    w = MainWindow(settings)
+    w.add_paths([tmp_path / "ds.pdf"])
+    combo = w.combos["pdf"]
+    labels = {combo.itemData(i): combo.itemText(i) for i in range(combo.count())}
+    assert labels["docx"] == "Word, keep layout" and labels["docx-clean"] == "Word, clean structure"

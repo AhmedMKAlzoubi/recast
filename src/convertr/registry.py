@@ -26,6 +26,7 @@ class Route:
     fn: Converter
     lane: str
     needs: tuple[str, ...] = ()
+    out: str = ""  # file extension written, when the target is a variant like "docx-clean"
 
 
 LANES: dict[str, int] = {
@@ -55,7 +56,7 @@ def ext_of(path: Path | str) -> str:
     return _ALIASES.get(ext, ext)
 
 
-def converter(srcs: Iterable[str], dsts: Iterable[str], lane: str, needs: tuple[str, ...] = ()):
+def converter(srcs: Iterable[str], dsts: Iterable[str], lane: str, needs: tuple[str, ...] = (), out: str = ""):
     srcs, dsts = list(srcs), list(dsts)
 
     def register(fn: Converter) -> Converter:
@@ -65,7 +66,7 @@ def converter(srcs: Iterable[str], dsts: Iterable[str], lane: str, needs: tuple[
                     continue
                 if (s, d) in _ROUTES:
                     raise ValueError(f"duplicate route {s} -> {d}")
-                _ROUTES[(s, d)] = Route(s, d, fn, lane, needs)
+                _ROUTES[(s, d)] = Route(s, d, fn, lane, needs, out)
         return fn
 
     return register

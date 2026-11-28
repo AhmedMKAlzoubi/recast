@@ -9,6 +9,7 @@ from typing import Mapping
 from ..registry import Options, converter, ext_of, report_progress
 
 WARNING_LINE = "> ⚠ convertr: this table may be wrong — check page {page}"
+IMAGE_SCALE = 2.0  # figure images are rendered at 72 dpi x this
 DECORATION_PT2 = 40 * 40  # uncaptioned pictures smaller than this (logos, icons) are page decoration, not content
 _SUPERSCRIPT_BUS = re.compile(r"\bI 2 ([CS])")  # "I²C" comes out of PDFs as "I 2 C"
 
@@ -20,7 +21,8 @@ def _converter(save_images: bool):
     from docling.datamodel.pipeline_options import PdfPipelineOptions, TableFormerMode
     from docling.document_converter import DocumentConverter, ImageFormatOption, PdfFormatOption
 
-    po = PdfPipelineOptions(do_table_structure=True, do_ocr=True, generate_picture_images=save_images)
+    po = PdfPipelineOptions(do_table_structure=True, do_ocr=True, generate_picture_images=save_images,
+                            images_scale=IMAGE_SCALE)  # figures at 144 dpi: readable pin labels in ballouts
     po.table_structure_options.mode = TableFormerMode.ACCURATE
     po.table_structure_options.do_cell_matching = True
     po.accelerator_options = AcceleratorOptions(device=AcceleratorDevice.AUTO)
@@ -37,6 +39,27 @@ def _on_docling_progress(ev) -> None:
 
 def convert_document(src: Path, save_images: bool):
     return _converter(save_images).convert(src, progress_callback=_on_docling_progress).document
+
+
+def _is_decoration(item, doc) -> bool:
+    """Page-corner logos and icons: small pictures with no caption."""
+    box = item.prov[0].bbox if item.prov else None
+    return not item.caption_text(doc).strip() and box is not None and box.width * box.height < DECORATION_PT2
+
+
+def _check_tables(doc, src: Path, opts: Options) -> tuple[dict[str, int], list[str]]:
+    flagged: dict[str, int] = {}
+    warnings: list[str] = []
+    if opts.verify_tables and ext_of(src) == "pdf":
+        from . import verify
+
+        for c in verify.verify_tables(doc, src):
+            if c.status == "suspect":
+                flagged[c.ref] = c.page
+                warnings.append(f"table on page {c.page} may be wrong")
+            elif c.status == "unverified":
+                warnings.append(f"table on page {c.page} not verified (no text layer)")
+    return flagged, warnings
 
 
 def render_markdown(doc, opts: Options, flagged: Mapping[str, int], images_dir: Path | None) -> str:
@@ -64,10 +87,9 @@ def render_markdown(doc, opts: Options, flagged: Mapping[str, int], images_dir: 
             nonlocal fig_no
             if item.self_ref in doc_serializer.get_excluded_refs(**kwargs):
                 return create_ser_result()
-            caption = item.caption_text(doc).strip()
-            box = item.prov[0].bbox if item.prov else None
-            if not caption and box is not None and box.width * box.height < DECORATION_PT2:
+            if _is_decoration(item, doc):
                 return create_ser_result()
+            caption = item.caption_text(doc).strip()
             image = item.get_image(doc) if images_dir is not None else None
             if image is not None:
                 fig_no += 1
@@ -93,17 +115,61 @@ def render_markdown(doc, opts: Options, flagged: Mapping[str, int], images_dir: 
 def to_markdown(srcs: tuple[Path, ...], dst: Path, opts: Options) -> list[str]:
     src = srcs[0]
     doc = convert_document(src, opts.save_images)
-    flagged: dict[str, int] = {}
-    warnings: list[str] = []
-    if opts.verify_tables and ext_of(src) == "pdf":
-        from . import verify
-
-        for c in verify.verify_tables(doc, src):
-            if c.status == "suspect":
-                flagged[c.ref] = c.page
-                warnings.append(f"table on page {c.page} may be wrong")
-            elif c.status == "unverified":
-                warnings.append(f"table on page {c.page} not verified (no text layer)")
+    flagged, warnings = _check_tables(doc, src, opts)
     images_dir = dst.parent / f"{dst.stem}_images" if opts.save_images else None
     dst.write_text(render_markdown(doc, opts, flagged, images_dir), encoding="utf-8")
     return warnings
+
+
+@converter(["pdf"], ["docx-clean"], lane="docling", needs=("pandoc",), out="docx")
+def to_clean_docx(srcs: tuple[Path, ...], dst: Path, opts: Options) -> list[str]:
+    """PDF -> Word built from Docling's reading: right reading order, real Word tables, figures inline.
+
+    The original look (fonts, columns, page breaks) is not kept; "Word (DOCX)" via Microsoft Word keeps it.
+    """
+    import tempfile
+
+    from docling_core.types.doc import DocItemLabel, ImageRefMode
+
+    from .pandoc import _pandoc
+
+    src = srcs[0]
+    doc = convert_document(src, True)  # figure images are needed to embed them
+    flagged, warnings = _check_tables(doc, src, opts)
+    doc.delete_items(node_items=[p for p in doc.pictures if _is_decoration(p, doc)])
+    for table in doc.tables:
+        if table.self_ref in flagged:
+            doc.insert_text(sibling=table, label=DocItemLabel.TEXT, after=False,
+                            text=WARNING_LINE.format(page=flagged[table.self_ref]).removeprefix("> "))
+    html = _SUPERSCRIPT_BUS.sub(r"I2\1", doc.export_to_html(image_mode=ImageRefMode.EMBEDDED))
+    html = re.sub(r"<title>.*?</title>", "", html, count=1, flags=re.S)  # Pandoc would print it as a title
+    with tempfile.TemporaryDirectory() as tmp:
+        page = Path(tmp) / "doc.html"
+        page.write_text(html, encoding="utf-8")
+        ref = _bordered_reference_docx(Path(tmp))
+        _pandoc([str(page), "-f", "html", "-t", "docx", "-o", str(dst.resolve()), f"--reference-doc={ref}",
+                 f"--dpi={int(72 * IMAGE_SCALE)}"], cwd=Path(tmp))
+    return warnings
+
+
+def _bordered_reference_docx(folder: Path) -> Path:
+    """Pandoc's default Word template, with grid lines added to its table style."""
+    import zipfile
+
+    from .pandoc import _pandoc
+
+    plain, ref = folder / "default.docx", folder / "reference.docx"
+    _pandoc(["-o", str(plain), "--print-default-data-file", "reference.docx"], cwd=folder)
+    borders = "<w:tblBorders>" + "".join(
+        f'<w:{side} w:val="single" w:sz="4" w:space="0" w:color="A6A6A6"/>'
+        for side in ("top", "left", "bottom", "right", "insideH", "insideV")) + "</w:tblBorders>"
+    with zipfile.ZipFile(plain) as src, zipfile.ZipFile(ref, "w", zipfile.ZIP_DEFLATED) as out:
+        for item in src.infolist():
+            data = src.read(item.filename)
+            if item.filename == "word/styles.xml":
+                xml = data.decode("utf-8")
+                start = xml.index('w:styleId="Table"')
+                at = xml.index("<w:tblPr>", start) + len("<w:tblPr>")
+                data = (xml[:at] + borders + xml[at:]).encode("utf-8")
+            out.writestr(item, data)
+    return ref

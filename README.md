@@ -22,7 +22,7 @@ From a local checkout: `.\install.ps1 -Source C:\path\to\convertr`
 
 | From | To |
 |---|---|
-| PDF | Markdown, Word (DOCX) |
+| PDF | Markdown, Word (two ways, see below) |
 | Word (DOCX, RTF, ODT) | PDF, Markdown, DOCX |
 | DOC | PDF, DOCX |
 | PowerPoint (PPTX, PPT, ODP) | PDF; PPTX also to Markdown |
@@ -42,6 +42,11 @@ From a local checkout: `.\install.ps1 -Source C:\path\to\convertr`
 - Repeated page headers and footers are removed. Pictures become a one-line `[figure: caption]`, which keeps the file small. Tick **Save images from PDFs** to keep them as files instead.
 - Every page starts with `<!-- page N -->`, so you can point the AI at a page.
 - **Verify tables** (optional) checks every number and name in each table against the PDF's own text. A table that doesn't match gets a warning line above it and is listed in the summary.
+
+## PDF to Word: two ways
+
+- **Word, keep layout** uses Microsoft Word's own PDF conversion. The pages look like the original, but on dense two-column pages Word can scramble the reading order, and it rebuilds diagrams as shapes.
+- **Word, clean structure** uses Docling (the same reading as the Markdown) and Pandoc. You get the right reading order, real Word tables with merged cells and grid lines, and figures placed inline next to their captions. It drops the original look (fonts, columns, page breaks), the repeated headers and footers, and the page-corner logos. With **Verify tables** on, doubtful tables get the same warning line as in the Markdown.
 
 ## Good to know
 

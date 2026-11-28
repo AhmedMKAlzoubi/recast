@@ -139,3 +139,67 @@ def test_page_decorations_are_dropped():
 
     md = render_markdown(small_doc(), Options(), {}, None)
     assert md.count("[figure") == 1 and "[figure: Figure 5. Block diagram]" in md
+
+
+def test_clean_docx_route():
+    from convertr.converters import pdf_md
+
+    r = route("pdf", "docx-clean")
+    assert r.fn is pdf_md.to_clean_docx and r.out == "docx" and r.lane == "docling" and r.needs == ("pandoc",)
+
+
+@pytest.mark.slow
+def test_clean_docx_from_synthetic_datasheet(tmp_path):
+    import zipfile
+
+    import docx
+
+    from convertr.converters.pdf_md import to_clean_docx
+
+    out = tmp_path / "ds.docx"
+    to_clean_docx((FIX / "synthetic_datasheet.pdf",), out, Options())
+    d = docx.Document(out)
+    cells = [[same(c.text.strip()) for c in row.cells] for t in d.tables for row in t.rows]
+    for row in TABLES["pins"]["rows"] + TABLES["registers"]["rows"]:
+        assert [same(c) for c in row] in cells, row  # real Word tables, every value in place
+    xml = zipfile.ZipFile(out).read("word/document.xml").decode("utf-8")
+    assert "w:gridSpan" in xml or "w:vMerge" in xml  # merged header cells stay merged
+    text = "\n".join(p.text for p in d.paragraphs)
+    assert "DS-0042 Rev C" not in text and ANSWERS["header"] not in text  # page header/footer dropped
+    assert len(d.inline_shapes) == 1  # the block diagram, inline
+    assert "synthetic_datasheet" not in text  # no file name injected as a title
+
+
+@pytest.mark.slow
+def test_clean_docx_marks_suspect_tables(tmp_path, monkeypatch):
+    import docx
+
+    from convertr.converters import pdf_md, verify
+
+    real = verify.verify_tables
+    monkeypatch.setattr(verify, "verify_tables", lambda doc, pdf: [
+        verify.TableCheck(c.ref, c.page, "suspect" if c.page == 2 else c.status, ()) for c in real(doc, pdf)])
+    warnings = pdf_md.to_clean_docx((FIX / "synthetic_datasheet.pdf",), tmp_path / "ds.docx", Options(verify_tables=True))
+    assert warnings == ["table on page 2 may be wrong"]
+    text = "\n".join(p.text for p in docx.Document(tmp_path / "ds.docx").paragraphs)
+    assert "⚠ convertr: this table may be wrong — check page 2" in text
+
+
+@pytest.mark.slow
+def test_clean_docx_tables_have_borders_and_figures_keep_their_size(tmp_path):
+    import zipfile
+
+    import docx
+    from docx.shared import Mm
+
+    from convertr.converters.pdf_md import to_clean_docx
+
+    out = tmp_path / "ds.docx"
+    to_clean_docx((FIX / "synthetic_datasheet.pdf",), out, Options())
+    z = zipfile.ZipFile(out)
+    styles, body = z.read("word/styles.xml").decode("utf-8"), z.read("word/document.xml").decode("utf-8")
+    style_id = re.search(r'<w:tblStyle w:val="([^"]+)"', body).group(1)
+    table_style = styles[styles.index(f'w:styleId="{style_id}"'):]
+    assert "<w:tblBorders>" in table_style[: table_style.index("</w:style>")]  # grid lines on every table
+    width = docx.Document(out).inline_shapes[0].width  # the block diagram is 150 mm wide in the PDF
+    assert abs(width - Mm(150)) < Mm(15)

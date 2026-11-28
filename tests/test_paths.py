@@ -95,3 +95,9 @@ def test_tgz_and_upper_tar_gz_output_names(tmp_path, clean_registry):
         (tmp_path / name).write_bytes(b"x")
     p = plan([tmp_path], {"tar.gz": "zip"})
     assert sorted(j.dst.name for j in p.jobs) == ["Logs.zip", "a.zip", "backup.zip"]
+
+
+def test_variant_target_file_gets_real_extension(tmp_path, clean_registry):
+    converter(["pdf"], ["docx-clean"], lane="docling", out="docx")(lambda s, d, o: [])
+    (tmp_path / "ds.pdf").write_bytes(b"x")
+    assert [j.dst.name for j in plan([tmp_path / "ds.pdf"], {"pdf": "docx-clean"}).jobs] == ["ds.docx"]

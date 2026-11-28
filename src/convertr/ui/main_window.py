@@ -20,7 +20,14 @@ from ..registry import IMAGE_EXTS, Options, targets_for
 from . import theme
 from .worker import RunWorker
 
-NAMES = {"md": "Markdown", "pdf": "PDF", "docx": "Word (DOCX)", "jpg": "JPG", "tar.gz": "TAR.GZ", "tar.xz": "TAR.XZ"}
+NAMES = {"md": "Markdown", "pdf": "PDF", "docx": "Word (DOCX)", "docx-clean": "Word, clean structure", "jpg": "JPG",
+         "tar.gz": "TAR.GZ", "tar.xz": "TAR.XZ"}
+
+
+def target_label(src: str, target: str) -> str:
+    if src == "pdf" and target == "docx":
+        return "Word, keep layout"  # Microsoft Word's own PDF reflow; "clean structure" is the Docling route
+    return NAMES.get(target, target.upper())
 DEFAULTS = {"pdf": "md", "docx": "pdf", "doc": "pdf", "rtf": "pdf", "odt": "pdf", "xlsx": "pdf", "md": "docx",
             "mp4": "mkv"}
 PREFERRED = ["png", "jpg", "mp4", "mp3", "wav", "zip", "pdf", "md", "docx"]  # first one a type can become
@@ -355,7 +362,7 @@ class MainWindow(QMainWindow):
                 rl.addWidget(_label(f"{n} file" + ("s" if n != 1 else "")), 0, 1)
                 combo = QComboBox()
                 for t in targets_for(ext):
-                    combo.addItem(NAMES.get(t, t.upper()), t)
+                    combo.addItem(target_label(ext, t), t)
                 targets = targets_for(ext)
                 remembered = (self.settings.value(f"target/{ext}") or DEFAULTS.get(ext)
                               or next((t for t in PREFERRED if t in targets), None))

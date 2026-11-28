@@ -29,3 +29,8 @@ def test_duplicate_pair_rejected(clean_registry):
 def test_finalizers_per_lane(clean_registry):
     clean_registry.register_finalizer("office", print)
     assert clean_registry.finalizers("office") == [print] and clean_registry.finalizers("cpu") == []
+
+
+def test_variant_target_writes_its_real_extension(clean_registry):
+    converter(["pdf"], ["docx-clean"], lane="docling", out="docx")(lambda s, d, o: [])
+    assert route("pdf", "docx-clean").out == "docx"
