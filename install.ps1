@@ -3,7 +3,8 @@
 # or, from a local checkout:  .\install.ps1 -Source C:\path\to\checkout
 param(
     [string]$Source = "git+https://github.com/AhmedMKAlzoubi/convertr",
-    [ValidateSet("ask", "yes", "no")] [string]$Shortcut = "ask"
+    [ValidateSet("ask", "yes", "no")] [string]$Shortcut = "ask",
+    [ValidateSet("ask", "yes", "no")] [string]$Claude = "ask"
 )
 $ErrorActionPreference = "Stop"
 
@@ -43,4 +44,23 @@ if ($Shortcut -eq "yes") {
     $s.Save()
     Write-Host "Start Menu shortcut created."
 }
+# Claude: recast-mcp is a local helper Claude starts itself (a pipe, no network port).
+$mcp = Join-Path (uv tool dir --bin) "recast-mcp.exe"
+$configs = @(Join-Path $env:APPDATA "Claude") + @(Get-ChildItem (Join-Path $env:LOCALAPPDATA "Packages") -Filter "Claude_*" -Directory -ErrorAction SilentlyContinue |
+    ForEach-Object { Join-Path $_.FullName "LocalCache\Roaming\Claude" }) | Where-Object { Test-Path $_ }
+if ($configs -and $Claude -eq "ask") {
+    $Claude = if ((Read-Host "Let Claude Desktop use Recast to convert files? [Y/n]") -match '^[nN]') { "no" } else { "yes" }
+}
+if ($configs -and $Claude -eq "yes") {
+    foreach ($dir in $configs) {
+        $file = Join-Path $dir "claude_desktop_config.json"
+        $cfg = if (Test-Path $file) { Copy-Item $file "$file.bak" -Force; Get-Content $file -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
+        if (-not $cfg) { $cfg = [pscustomobject]@{} }
+        if (-not $cfg.PSObject.Properties["mcpServers"]) { $cfg | Add-Member mcpServers ([pscustomobject]@{}) }
+        $cfg.mcpServers | Add-Member recast ([pscustomobject]@{ command = $mcp }) -Force
+        [IO.File]::WriteAllText($file, ($cfg | ConvertTo-Json -Depth 20), (New-Object Text.UTF8Encoding $false))
+    }
+    Write-Host "Claude Desktop can use Recast after you restart it (your old settings are in claude_desktop_config.json.bak)."
+}
+Write-Host "For Claude Code, run once:  claude mcp add recast -- `"$mcp`""
 Write-Host "Done. Open Recast from the Start Menu, or run: recast"

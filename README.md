@@ -49,6 +49,21 @@ From a local checkout: `.\install.ps1 -Source C:\path\to\convertr`
 - **Word, keep layout** uses Microsoft Word's own PDF conversion. The pages look like the original, but on dense two-column pages Word can scramble the reading order, and it rebuilds diagrams as shapes.
 - **Word, clean structure** uses Docling (the same reading as the Markdown) and Pandoc. You get the right reading order, real Word tables with merged cells and grid lines, and figures placed inline next to their captions. It drops the original look (fonts, columns, page breaks), the repeated headers and footers, and the page-corner logos. With **Verify tables** on, doubtful tables get the same warning line as in the Markdown.
 
+## Use it from Claude
+
+Recast comes with `recast-mcp`, a small helper that lets Claude convert files on your PC and read the results. Claude starts it on its own when needed and talks to it through a pipe. It opens no network port, and your files stay on your PC (Claude only reads what it asks for, such as the Markdown text).
+
+- **Claude Desktop:** the installer offers to set it up. Restart Claude Desktop afterwards.
+- **Claude Code:** run `claude mcp add recast -- "%USERPROFILE%\.localinecast-mcp.exe"` once.
+
+Claude then has three tools:
+
+- `list_targets`: what a file or folder can become.
+- `convert`: convert files or folders. It follows the same rules as the window: output next to the originals, nothing overwritten. You can pass a page range, table checks, images, or a token budget to split long Markdown.
+- `read_markdown`: read a converted Markdown file, or only some pages of it, so a long datasheet can be read a few pages at a time.
+
+If a conversion needs FFmpeg or Pandoc and they aren't downloaded yet, convert one such file in the window first. Downloads are never started from Claude.
+
 ## Good to know
 
 - Output goes next to the original file. A dropped folder is mirrored into `<folder>_converted`. Originals are never changed, and nothing is overwritten: a name that is taken gets ` (1)`.

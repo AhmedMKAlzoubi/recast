@@ -17,7 +17,11 @@ dependencies = [
     "openpyxl",
     "pypdfium2",
     "pywin32; sys_platform == 'win32'",
+    "mcp>=2.3.0",
 ]
+
+[project.scripts]
+recast-mcp = "recast.mcp_server:main"
 
 [project.gui-scripts]
 recast = "recast.ui.app:main"
