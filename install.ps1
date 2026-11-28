@@ -4,7 +4,8 @@
 param(
     [string]$Source = "git+https://github.com/AhmedMKAlzoubi/convertr",
     [ValidateSet("ask", "yes", "no")] [string]$Shortcut = "ask",
-    [ValidateSet("ask", "yes", "no")] [string]$Claude = "ask"
+    [ValidateSet("ask", "yes", "no")] [string]$Claude = "ask",
+    [ValidateSet("ask", "yes", "no")] [string]$Menu = "ask"
 )
 $ErrorActionPreference = "Stop"
 
@@ -44,6 +45,23 @@ if ($Shortcut -eq "yes") {
     $s.Save()
     Write-Host "Start Menu shortcut created."
 }
+# Explorer: "Convert with Recast" on files and folders (this user only, no admin rights).
+if ($Menu -eq "ask") {
+    $Menu = if ((Read-Host "Add 'Convert with Recast' to the right-click menu? [Y/n]") -match '^[nN]') { "no" } else { "yes" }
+}
+if ($Menu -eq "yes") {
+    $exe = Join-Path (uv tool dir --bin) "recast.exe"
+    $ico = Join-Path (uv tool dir) "recast\Lib\site-packages\recast\ui\recast.ico"
+    foreach ($kind in "*", "Directory") {
+        $key = "HKCU:\Software\Classes\$kind\shell\Recast"
+        New-Item -Path "$key\command" -Force | Out-Null
+        Set-Item -LiteralPath $key -Value "Convert with Recast"
+        if (Test-Path $ico) { New-ItemProperty -LiteralPath $key -Name Icon -Value $ico -Force | Out-Null }
+        Set-Item -LiteralPath "$key\command" -Value "`"$exe`" `"%1`""
+    }
+    Write-Host "Right-click menu entry added."
+}
+
 # Claude: recast-mcp is a local helper Claude starts itself (a pipe, no network port).
 $mcp = Join-Path (uv tool dir --bin) "recast-mcp.exe"
 $configs = @(Join-Path $env:APPDATA "Claude") + @(Get-ChildItem (Join-Path $env:LOCALAPPDATA "Packages") -Filter "Claude_*" -Directory -ErrorAction SilentlyContinue |

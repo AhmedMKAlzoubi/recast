@@ -261,3 +261,21 @@ def test_bad_pages_block_convert_from_any_type(tmp_path, settings):
     w.options_card().pages.setText("abc")
     w.next_type()  # now on PNG, where the pages row is hidden
     assert w.current_type() == "png" and not w.convert_btn.isEnabled()
+
+
+def test_forwarded_paths_wait_while_converting(tmp_path, settings):
+    from recast.ui.main_window import MainWindow
+
+    for i in range(30):
+        make_png(tmp_path / f"{i}.png")
+    later = make_png(tmp_path.parent / f"{tmp_path.name}-later.png")
+    w = MainWindow(settings)
+    w.add_paths([tmp_path])
+    w.set_target("png", "bmp")
+    w.start()
+    w.receive([later])  # a second launch while converting: kept, not lost
+    wait_for(w.finished, 60000)
+    from PySide6.QtWidgets import QApplication
+
+    QApplication.processEvents()
+    assert w.page() == "dropped" and w.paths == [later]

@@ -54,7 +54,8 @@ From a local checkout: `.\install.ps1 -Source C:\path\to\convertr`
 Recast comes with `recast-mcp`, a small helper that lets Claude convert files on your PC and read the results. Claude starts it on its own when needed and talks to it through a pipe. It opens no network port, and your files stay on your PC (Claude only reads what it asks for, such as the Markdown text).
 
 - **Claude Desktop:** the installer offers to set it up. Restart Claude Desktop afterwards.
-- **Claude Code:** run `claude mcp add recast -- "%USERPROFILE%\.localinecast-mcp.exe"` once.
+- **Claude Code:** run `claude mcp add recast -- "%USERPROFILE%\.localin
+ecast-mcp.exe"` once.
 
 Claude then has three tools:
 
@@ -72,7 +73,18 @@ If a conversion needs FFmpeg or Pandoc and they aren't downloaded yet, convert o
 - Excel can stall exporting to PDF when the default printer is an offline network printer. Recast stops it after 5 minutes, reports that file, and fails the batch's other Excel files straight away instead of waiting again. Setting **Microsoft Print to PDF** as the default printer avoids it.
 - Long PDFs show progress page by page, with an estimate of the time left.
 - One file failing never stops a batch. Problems are listed at the end and written to `recast-log.txt`.
-- Light and dark themes follow Windows. The moon/sun button in the top bar switches them.
+- Light and dark themes follow Windows. The gear on the flower's edge has a theme choice.
+- "Convert with Recast" in the right-click menu (the installer asks) sends files and folders to the open window. Selecting 20 files gives one window, not 20.
+
+## Uninstall
+
+```powershell
+uv tool uninstall recast
+Remove-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Recast.lnk" -ErrorAction SilentlyContinue
+Remove-Item "HKCU:\Software\Classes\*\shell\Recast", "HKCU:\Software\Classes\Directory\shell\Recast" -Recurse -ErrorAction SilentlyContinue
+```
+
+If you let Claude Desktop use Recast, also remove the `"recast"` entry under `mcpServers` in Claude Desktop's settings file (Settings → Developer → Edit Config).
 
 ## Development
 

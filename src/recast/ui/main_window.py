@@ -303,6 +303,16 @@ class MainWindow(QWidget):
         if self.thread is None:
             self.add_paths([Path(u.toLocalFile()) for u in e.mimeData().urls() if u.isLocalFile()])
 
+    def receive(self, paths: list[Path]) -> None:
+        """Paths from a second launch (Explorer's "Convert with Recast"): shown now, or after the current run."""
+        if self.thread is not None:
+            self.pending = getattr(self, "pending", []) + list(paths)
+        elif paths:
+            self.add_paths(paths)
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
     def _pick_files(self):
         files, _ = QFileDialog.getOpenFileNames(self, "Add files")
         self.add_paths([Path(f) for f in files])
@@ -608,6 +618,9 @@ class MainWindow(QWidget):
         self.finished.emit(report)
         if getattr(self, "close_when_done", False):
             QTimer.singleShot(0, self.close)
+        elif pending := getattr(self, "pending", []):
+            self.pending = []
+            self.add_paths(pending)
 
     def _open_output(self) -> None:
         if self.report and self.report.done:
