@@ -11,7 +11,7 @@ It was built for one job first: turning long datasheet PDFs into compact Markdow
 In PowerShell:
 
 ```powershell
-irm https://raw.githubusercontent.com/AhmedMKAlzoubi/convertr/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/AhmedMKAlzoubi/recast/main/install.ps1 | iex
 ```
 
 The installer sets up [uv](https://docs.astral.sh/uv/) if needed, installs Recast with its own Python 3.12, picks the CUDA build of PyTorch when it finds an NVIDIA GPU (CPU build otherwise), and offers a Start Menu shortcut. The first install downloads a few GB, mostly PyTorch.

@@ -1,8 +1,8 @@
 # Recast installer. One line from PowerShell:
-#   irm https://raw.githubusercontent.com/AhmedMKAlzoubi/convertr/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/AhmedMKAlzoubi/recast/main/install.ps1 | iex
 # or, from a local checkout:  .\install.ps1 -Source C:\path\to\checkout
 param(
-    [string]$Source = "git+https://github.com/AhmedMKAlzoubi/convertr",
+    [string]$Source = "git+https://github.com/AhmedMKAlzoubi/recast",
     [ValidateSet("ask", "yes", "no")] [string]$Shortcut = "ask",
     [ValidateSet("ask", "yes", "no")] [string]$Claude = "ask",
     [ValidateSet("ask", "yes", "no")] [string]$Menu = "ask"
