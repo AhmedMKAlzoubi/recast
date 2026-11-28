@@ -21,9 +21,11 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
 
 # The app used to be called convertr: remove that install and its shortcut.
 $programs = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
-if ((uv tool list 2>$null) -match '^convertr ') {
+# uv prints notes like "No tools installed" on stderr, which Windows PowerShell 5.1 turns into a fatal error under Stop.
+$tools = & { $ErrorActionPreference = "Continue"; uv tool list 2>$null }
+if ($tools -match '^convertr ') {
     Write-Host "Removing the old convertr install (Recast replaces it)..."
-    uv tool uninstall convertr 2>$null | Out-Null
+    & { $ErrorActionPreference = "Continue"; uv tool uninstall convertr 2>$null | Out-Null }
 }
 Remove-Item (Join-Path $programs "convertr.lnk") -ErrorAction SilentlyContinue
 
