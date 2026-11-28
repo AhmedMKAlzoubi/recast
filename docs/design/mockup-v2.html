@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Recast: logo and petal screen mockup</title>
+<style>
+  /* Same "Drafting table" tokens as mockup.html */
+  .ink {
+    --canvas: #EDE7DC; --bg: #F3EFE7; --surface: #FBFAF6; --sunken: #EAE4D8; --line: #DCD3C3; --line-strong: #C4B8A2;
+    --ink: #1F2328; --muted: #6A6358; --mark: #2D4A77;
+    --accent: #2D4A77; --accent-hi: #36578A; --accent-lo: #233B5F; --on-accent: #FFFFFF; --accent-soft: #E3E8F0;
+    --warn: #8C5E0A; --bad: #A0362A;
+    --shadow: 0 1px 2px rgba(70,52,24,.08), 0 6px 18px rgba(70,52,24,.07);
+    --btn-lo: #F4F0E8; --win-shadow: 0 1px 3px rgba(70,52,24,.12), 0 14px 36px rgba(70,52,24,.14);
+  }
+  .ink-dark {
+    --canvas: #161412; --bg: #1C1A17; --surface: #24211D; --sunken: #141210; --line: #34302A; --line-strong: #4A443B;
+    --ink: #ECE6DA; --muted: #A69D8F; --mark: #8FAAD6;
+    --accent: #4A6A9E; --accent-hi: #5677AC; --accent-lo: #3A5785; --on-accent: #FFFFFF; --accent-soft: #263040;
+    --warn: #D9A441; --bad: #E58272;
+    --shadow: 0 1px 2px rgba(0,0,0,.35), 0 6px 18px rgba(0,0,0,.28);
+    --btn-lo: #201D1A; --win-shadow: 0 1px 3px rgba(0,0,0,.4), 0 14px 36px rgba(0,0,0,.35);
+  }
+  :root { --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; --mono: "Cascadia Mono", Consolas, monospace; }
+  body { margin: 0; padding: 40px; background: #DED7CB; font-family: var(--font); color: #2B2522; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0 0 6px; }
+  h2 { font-size: 15px; font-weight: 600; margin: 40px 0 14px; }
+  .intro { max-width: 76ch; color: #5A524C; margin: 0 0 28px; line-height: 1.5; }
+  .row { display: flex; gap: 28px; flex-wrap: wrap; }
+  .cap { font-size: 12.5px; color: #5A524C; margin: 0 0 8px; max-width: 520px; }
+
+  .logos { display: flex; gap: 36px; align-items: end; }
+  .logos figure { margin: 0; text-align: center; font-size: 12px; color: #5A524C; }
+  .wordmark { display: flex; align-items: center; gap: 12px; font: 600 30px "Segoe UI Variable Display", "Segoe UI", sans-serif;
+              letter-spacing: -.01em; color: #1F2328; }
+
+  .win { width: 520px; height: 600px; background: var(--bg); color: var(--ink); border-radius: 10px; box-shadow: var(--win-shadow);
+         display: flex; flex-direction: column; overflow: hidden; font-size: 13.5px; }
+  .bar { height: 38px; background: var(--canvas); display: flex; align-items: center; gap: 8px; padding: 0 14px; font-size: 13px;
+         border-bottom: 1px solid var(--line); }
+  .bar b { font-weight: 600; margin-right: auto; }
+  .bar .moon { color: var(--muted); font-size: 14px; }
+  .body { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 14px 20px 0; gap: 10px; min-height: 0; }
+  .foot { padding: 12px 20px; border-top: 1px solid var(--line); background: var(--canvas); display: flex; align-items: center; gap: 10px; }
+  .foot .note { color: var(--muted); font-size: 12.5px; margin-right: auto; font-variant-numeric: tabular-nums; }
+  .btn { font: inherit; border-radius: 7px; padding: 7px 14px; border: 1px solid var(--line-strong); color: var(--ink);
+         background: linear-gradient(var(--surface), var(--btn-lo)); }
+  .btn.primary { background: linear-gradient(var(--accent-hi), var(--accent)); color: var(--on-accent); border-color: var(--accent-lo);
+         font-weight: 600; padding: 7px 18px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; min-height: 28px; }
+  .chip { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--line); background: var(--surface); border-radius: 99px;
+          padding: 3px 10px; font-size: 12px; color: var(--muted); }
+  .chip b { font-family: var(--mono); font-size: 11.5px; color: var(--ink); }
+  .chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+  .chip.skip { border-style: dashed; }
+  .opts { display: flex; gap: 18px; font-size: 12.5px; color: var(--muted); }
+  .box { display: inline-block; width: 13px; height: 13px; border: 1px solid var(--line-strong); border-radius: 3px; vertical-align: -2px;
+         margin-right: 6px; background: var(--surface); }
+  .box.on { background: var(--accent); border-color: var(--accent-lo); }
+  .log { width: 100%; font-size: 12.5px; color: var(--muted); display: grid; gap: 5px; }
+  .log span { color: var(--mark); margin-right: 6px; } .log .w { color: var(--warn); }
+  svg text { font-family: var(--font); }
+</style>
+</head>
+<body>
+<h1>Recast: logo and the petal screen</h1>
+<p class="intro">The drop circle sits in the middle. After a drop, petals open around it, one per format the files can become; the
+filled petal is the choice. Several file types in one drop each get a chip above the circle: click a chip to see its petals.
+While converting, the circle's rim is the progress ring. Same paper-and-ink palette as today, light and dark.</p>
+
+<h2>Logo</h2>
+<div class="logos" id="logos"></div>
+
+<h2>Light</h2>
+<div class="row ink" id="light"></div>
+<h2>Dark (follows Windows; the moon button overrides)</h2>
+<div class="row ink-dark" id="dark"></div>
+
+<script>
+const R0 = 100, R1 = 196;  // petal base and tip radius around a circle of radius 88
+function petals(names, chosen, ghost) {
+  const n = names.length, step = 360 / n, half = Math.min(step / 2 - 3, 24) * Math.PI / 180;
+  const w = Math.min(R1 * 0.62 * Math.sin(half) * 1.9, 54);
+  let s = "";
+  names.forEach((name, i) => {
+    const a = -90 + i * step, on = name === chosen;
+    const fill = ghost ? "none" : on ? "var(--accent)" : "var(--surface)";
+    const stroke = ghost ? "var(--line-strong)" : on ? "var(--accent-lo)" : "var(--line)";
+    s += `<path transform="rotate(${a + 90})" d="M0 ${-R0} C ${w} ${-R0 - 26}, ${w} ${-R1}, 0 ${-R1} C ${-w} ${-R1}, ${-w} ${-R0 - 26}, 0 ${-R0} Z"
+          fill="${fill}" stroke="${stroke}" stroke-width="1.2" ${ghost ? 'stroke-dasharray="4 4" opacity=".7"' : ""}/>`;
+    if (!ghost) {
+      const r = (R0 + R1) / 2 + 14, x = r * Math.cos(a * Math.PI / 180), y = r * Math.sin(a * Math.PI / 180);
+      s += `<text x="${x}" y="${y + 4}" text-anchor="middle" font-size="${name.length > 6 ? 11.5 : 12.5}" font-weight="${on ? 600 : 500}"
+            fill="${on ? "var(--on-accent)" : "var(--ink)"}">${name}</text>`;
+    }
+  });
+  return s;
+}
+function flower(inner, names = [], chosen, opt = {}) {
+  const ring = opt.progress != null ? `
+      <circle r="92" fill="none" stroke="var(--sunken)" stroke-width="7"/>
+      <circle r="92" fill="none" stroke="var(--accent)" stroke-width="7" stroke-linecap="round" transform="rotate(-90)"
+        stroke-dasharray="${2 * Math.PI * 92 * opt.progress} 999"/>` : "";
+  return `<svg width="420" height="420" viewBox="-210 -210 420 420">
+    ${petals(names, chosen, opt.ghost)}
+    <circle r="88" fill="${opt.empty ? "var(--sunken)" : "var(--surface)"}" stroke="${opt.empty ? "var(--line-strong)" : "var(--line)"}"
+      stroke-width="1.5" ${opt.empty ? 'stroke-dasharray="6 5"' : ""} style="filter: drop-shadow(0 2px 6px rgba(70,52,24,.12))"/>
+    ${ring}${inner}</svg>`;
+}
+function logo(size, bg = true) {
+  const p = [0, 1, 2, 3, 4, 5].map(i => `<path transform="rotate(${i * 60})" d="M0 -17 C 13 -24, 13 -44, 0 -46 C -13 -44, -13 -24, 0 -17 Z"
+      fill="${i === 0 ? "#2D4A77" : "none"}" stroke="#2D4A77" stroke-width="3.2" stroke-linejoin="round"/>`).join("");
+  return `<svg width="${size}" height="${size}" viewBox="-64 -64 128 128">
+    ${bg ? '<rect x="-60" y="-60" width="120" height="120" rx="26" fill="#F3EFE7" stroke="#DCD3C3" stroke-width="1.5"/>' : ""}
+    ${p}<circle r="10" fill="#F3EFE7" stroke="#2D4A77" stroke-width="3.2"/></svg>`;
+}
+document.getElementById("logos").innerHTML = `
+  <figure>${logo(128)}<figcaption>App icon</figcaption></figure>
+  <figure>${logo(48)}<figcaption>48 px</figcaption></figure>
+  <figure>${logo(24)}<figcaption>24 px</figcaption></figure>
+  <figure>${logo(16)}<figcaption>16 px</figcaption></figure>
+  <figure><div class="wordmark">${logo(40, false)}Recast</div><figcaption>Wordmark</figcaption></figure>`;
+
+const IMG = ["JPG", "WEBP", "AVIF", "HEIC", "TIFF", "BMP", "GIF", "ICO", "PDF", "Word", "Markdown"];
+const PDF = ["Markdown", "Word · clean", "Word · layout"];
+const center = (a, b, c = "") => `
+  <text y="-8" text-anchor="middle" font-size="${a.length > 4 ? 16 : 22}" font-weight="600" fill="var(--ink)" font-family="var(--mono)">${a}</text>
+  <text y="16" text-anchor="middle" font-size="12.5" fill="var(--muted)">${b}</text>
+  <text y="36" text-anchor="middle" font-size="12" fill="var(--mark)">${c}</text>`;
+function win(title, body, foot) {
+  return `<div><p class="cap">${title}</p><div class="win"><div class="bar">${logo(18, false)}<b>Recast</b><span class="moon">☾</span></div>
+    <div class="body">${body}</div><div class="foot">${foot}</div></div></div>`;
+}
+const screens = [
+  win("1 · Empty: faint petal outlines hint at what comes next",
+    `<div class="chips"></div>${flower(`
+      <path d="M-11 -34 h22 M0 -52 v24 M-9 -37 l9 9 9 -9" stroke="var(--muted)" stroke-width="2" fill="none" stroke-linecap="round"/>
+      <text y="2" text-anchor="middle" font-size="15" font-weight="600" fill="var(--ink)">Drop files</text>
+      <text y="22" text-anchor="middle" font-size="12.5" fill="var(--muted)">or folders</text>
+      <text y="46" text-anchor="middle" font-size="12.5" fill="var(--mark)" text-decoration="underline">Browse…</text>`,
+      [1, 2, 3, 4, 5, 6, 7, 8], null, { ghost: true, empty: true })}`,
+    `<span class="note">Everything stays on this PC</span>`),
+  win("2 · One type dropped: its petals; the filled one is the choice",
+    `<div class="chips"><span class="chip on"><b>PDF</b> 12 files → Markdown</span></div>
+     ${flower(center("PDF", "12 files", "≈ 410k tokens"), PDF, "Markdown")}
+     <div class="opts"><span><i class="box on"></i>Save images</span><span><i class="box"></i>Verify tables</span><span>Pages: all ⌄</span></div>`,
+    `<span class="note">Clear</span><button class="btn primary">Convert 12 files</button>`),
+  win("3 · Mixed drop: a chip per type; the chosen chip's petals show",
+    `<div class="chips"><span class="chip"><b>PDF</b> 12 → md</span><span class="chip on"><b>PNG</b> 40 → jpg</span>
+       <span class="chip"><b>DOCX</b> 3 → pdf</span><span class="chip skip"><b>.kicad_pcb</b> 1 skipped</span></div>
+     ${flower(center("PNG", "40 files"), IMG, "JPG")}
+     <div class="opts"><span><i class="box"></i>Combine into one PDF</span></div>`,
+    `<span class="note">Clear</span><button class="btn primary">Convert 55 files</button>`),
+  win("4 · Converting: the rim is the progress ring, moving from the first second",
+    `<div class="chips"></div>${flower(`
+      <text y="-6" text-anchor="middle" font-size="30" font-weight="600" fill="var(--ink)">3<tspan font-size="15" font-weight="400" fill="var(--muted)"> of 12</tspan></text>
+      <text y="18" text-anchor="middle" font-size="12" fill="var(--muted)">about 6 min left</text>`, [], null, { progress: .31 })}
+     <div class="log"><div>Now: <b style="color:var(--ink)">STM32F405 datasheet.pdf</b> · page 41 of 206</div>
+       <div><span>✓</span>TPS62130 datasheet.pdf → .md</div><div><span class="w">!</span>ESP32-S3 datasheet.pdf → .md · 1 table to check</div></div>`,
+    `<span class="note">2 min 14 s</span><button class="btn">Cancel</button>`),
+  win("5 · Done",
+    `<div class="chips"></div>${flower(`
+      <path d="M-18 -16 l12 12 24 -26" stroke="var(--mark)" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <text y="28" text-anchor="middle" font-size="15" font-weight="600" fill="var(--ink)">12 converted</text>
+      <text y="48" text-anchor="middle" font-size="12" fill="var(--warn)">1 table to check</text>`, [], null, {})}
+     <div class="log"><div><span>✓</span>Markdown total ≈ 410k tokens · split into 3 parts under 150k</div></div>`,
+    `<span class="note">Saved next to the originals</span><button class="btn">Open folder</button><button class="btn primary">Convert more</button>`),
+];
+document.getElementById("light").innerHTML = screens.join("");
+document.getElementById("dark").innerHTML = [screens[1], screens[2], screens[3]].join("");
+</script>
+</body>
+</html>
