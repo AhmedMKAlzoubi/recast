@@ -64,6 +64,25 @@ def _html(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
+PACE_S, LOAD_S = 2.0, 30.0  # first-run guesses (s per PDF page, Docling model load); measured values replace them
+
+
+def _page_count(job) -> int | None:
+    """Pages of a PDF on the Docling lane, so its progress can be estimated before Docling reports any."""
+    if job.route.lane != "docling" or job.route.src != "pdf":
+        return None
+    try:
+        import pypdfium2 as pdfium
+
+        doc = pdfium.PdfDocument(job.sources[0])
+        try:
+            return len(doc)
+        finally:
+            doc.close()
+    except Exception:
+        return None
+
+
 class MainWindow(QMainWindow):
     finished = Signal(object)  # runner.Report
 
@@ -74,6 +93,7 @@ class MainWindow(QMainWindow):
         self.combos: dict[str, QComboBox] = {}
         self.thread: QThread | None = None
         self.worker: RunWorker | None = None
+        self.models_loaded = False  # Docling keeps its models in memory once loaded
         self.setWindowTitle("convertr")
         self.setAcceptDrops(True)
         self.resize(640, 500)
@@ -226,6 +246,18 @@ class MainWindow(QMainWindow):
         body.addWidget(self.bar)
         self.now_label = _label("", "muted", rich=True)
         body.addWidget(self.now_label)
+        self.load_box = QWidget()
+        lb = QVBoxLayout(self.load_box)
+        lb.setContentsMargins(0, 4, 0, 0)
+        lb.setSpacing(4)
+        self.load_label = _label("Loading Docling's reading models…", "muted")
+        self.load_label.setToolTip("The first run also downloads them, which takes a few minutes.")
+        self.load_bar = QProgressBar(textVisible=False, objectName="loadBar")
+        self.load_bar.setRange(0, 1000)
+        lb.addWidget(self.load_label)
+        lb.addWidget(self.load_bar)
+        self.load_box.hide()
+        body.addWidget(self.load_box)
         self.log_box = QVBoxLayout()
         self.log_box.setSpacing(6)
         body.addSpacing(4)
@@ -480,8 +512,7 @@ class MainWindow(QMainWindow):
         self._update_count()
         self.cancel_btn.setEnabled(True)
         self.cancel_btn.setText("Cancel")
-        self.now_label.setText("Loading Docling models (the first run downloads them)…"
-                               if any(j.route.lane == "docling" for j in jobs) else "Starting…")
+        self.now_label.setText("Starting…")
         self.timer.start()
         self._refresh_progress()
         self._show("progress")
@@ -495,6 +526,8 @@ class MainWindow(QMainWindow):
                 d, t = r["pages"]
                 per_page = (now - r["first"][0]) / (d - r["first"][1])
                 left += max((t - d) * per_page - (now - r["last"]), 0)
+            elif r["n"]:  # no measured pace on this file yet: page count x remembered pace
+                left += max(self._expected(r) - (now - r["start"]), 0)
             elif self.durations:
                 left += max(sum(self.durations) / len(self.durations) - (now - r["start"]), 0)
             else:
@@ -513,9 +546,38 @@ class MainWindow(QMainWindow):
             text = f"about {round(left / 60)} min left"
         return text + (" on this file" if partial else "")
 
+    def _pace(self) -> float:
+        return float(self.settings.value("pace/page", PACE_S))
+
+    def _load_s(self) -> float:
+        return float(self.settings.value("pace/load", LOAD_S))
+
+    def _expected(self, r: dict) -> float:
+        """Seconds a paged file should take, model loading included while the models are not in memory."""
+        return r["n"] * self._pace() + (0 if self.models_loaded else self._load_s())
+
+    def _fraction(self, r: dict, now: float) -> float:
+        """How far into the file: Docling's page count once it reports, a time-based guess until then.
+
+        The guess keeps the bar moving from the first second; the bar never moves backwards."""
+        if r["pages"]:
+            f = r["pages"][0] / r["pages"][1]
+        else:
+            avg = self._expected(r) if r["n"] else (
+                sum(self.durations) / len(self.durations) if self.durations else 20.0)
+            f = min((now - r["start"]) / avg, 0.95)
+        r["shown"] = max(r["shown"], f)
+        return r["shown"]
+
     def _refresh_progress(self) -> None:
-        within = sum(r["pages"][0] / r["pages"][1] for r in self.running.values() if r["pages"])
+        now = time.monotonic()
+        within = sum(self._fraction(r, now) for r in self.running.values())
         self.bar.setValue(int(1000 * (self.finished_count + within) / max(self.total, 1)))
+        loading = [r for r in self.running.values() if r["docling"]] if not self.models_loaded else []
+        self.load_box.setVisible(bool(loading))
+        if loading:
+            waited = now - min(r["start"] for r in loading)
+            self.load_bar.setValue(int(1000 * min(waited / self._load_s(), 0.95)))
         elapsed = _elapsed(time.monotonic() - self.t0)
         self.elapsed_label.setText(elapsed if not self.running and not self.finished_count
                                    else f"{elapsed} · {self.eta_text()}")
@@ -547,17 +609,24 @@ class MainWindow(QMainWindow):
         arrow = f"{name} → .{ev.job.route.dst}"
         now, bold = time.monotonic(), f"<b style='color:{self.tokens['ink']}'>{_html(name)}</b>"
         if ev.status == "started":
-            self.running[id(ev.job)] = {"start": now, "pages": None, "first": None, "last": now}
+            self.running[id(ev.job)] = {"start": now, "pages": None, "first": None, "last": now, "shown": 0.0,
+                                        "n": _page_count(ev.job), "docling": ev.job.route.lane == "docling"}
             self.now_label.setText(f"Now: {bold}")
         elif ev.status == "progress" and id(ev.job) in self.running:
             r = self.running[id(ev.job)]
+            if not self.models_loaded:  # remember how long loading took, for the next first run
+                self.models_loaded = True
+                self.settings.setValue("pace/load", max(now - r["start"] - ev.progress[0] * self._pace(), 5.0))
             r["pages"], r["last"] = ev.progress, now
             r["first"] = r["first"] or (now, ev.progress[0])  # pace is measured from the first page on
+            if ev.progress[0] > r["first"][1]:
+                self.settings.setValue("pace/page", (now - r["first"][0]) / (ev.progress[0] - r["first"][1]))
             self.now_label.setText(f"Now: {bold} · page {ev.progress[0]} of {ev.progress[1]}")
         elif ev.status in ("done", "failed"):
             r = self.running.pop(id(ev.job), None)
             if r:
                 self.durations.append(now - r["start"])
+                self.models_loaded |= r["docling"] and ev.status == "done"
             self.finished_count += 1
             self._update_count()
         self._refresh_progress()
