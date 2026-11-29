@@ -87,7 +87,7 @@ def test_stdio_server_lists_and_calls_tools(tmp_path):
             return names, res
 
     names, res = anyio.run(go)
-    assert {"list_targets", "convert", "read_markdown"} <= names and not res.is_error
+    assert {"list_targets", "convert", "read_markdown", "download"} <= names and not res.is_error
     assert (tmp_path / "a.jpg").exists()
 
 
@@ -115,3 +115,55 @@ def test_stdio_convert_of_several_files_with_progress(tmp_path):
     res = anyio.run(go)
     assert not res.is_error and all((tmp_path.parent / f"{tmp_path.name}_converted" / f"{i}.jpg").exists() for i in range(3))
     assert seen and seen[-1] == (3, 3)
+
+
+# ---------- download (links) ----------
+@pytest.fixture
+def have_tools(monkeypatch):
+    from pathlib import Path
+
+    from recast import tools
+
+    monkeypatch.setattr(tools, "find_tool", lambda n: Path("C:/fake") / f"{n}.exe")
+
+
+def test_download_tool_happy_path(fake_ytdlp, have_tools, tmp_path):
+    fake_ytdlp(info={"title": "Song", "formats": [{"vcodec": "avc1", "acodec": "mp4a"}]})
+    r = mcp_server.download(["https://y/1"], "mp3", folder=str(tmp_path))
+    assert r["converted"] == [{"source": "https://y/1", "outputs": [str(tmp_path / "Song.mp3")],
+                               "warnings": [], "tokens": None}] and not r["failed"]
+
+
+def test_download_transcript_alias_and_tokens(fake_ytdlp, have_tools, tmp_path):
+    fake_ytdlp(info={"title": "Talk", "subtitles": {"en": [{}]}, "automatic_captions": {}},
+               vtt="WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nhello world\n")
+    r = mcp_server.download(["https://y/1"], "transcript", folder=str(tmp_path))
+    assert r["converted"][0]["outputs"] == [str(tmp_path / "Talk.md")] and r["converted"][0]["tokens"] > 0
+
+
+def test_download_without_ytdlp(monkeypatch, tmp_path):
+    from recast import tools
+
+    monkeypatch.setattr(tools, "find_tool", lambda n: None)
+    r = mcp_server.download(["https://y/1"], "mp3", folder=str(tmp_path))
+    assert r["failed"] == [{"source": "https://y/1",
+                            "reason": "needs yt-dlp: download one link in the Recast window first"}]
+
+
+def test_download_without_ffmpeg_fails_media_only(fake_ytdlp, monkeypatch, tmp_path):
+    from pathlib import Path
+
+    from recast import tools
+
+    fake_ytdlp(info={"title": "x", "formats": [{"vcodec": "avc1", "acodec": "mp4a"}]})
+    monkeypatch.setattr(tools, "find_tool", lambda n: None if n == "ffmpeg" else Path("C:/fake/yt-dlp.exe"))
+    r = mcp_server.download(["https://y/1"], "mp3", folder=str(tmp_path))
+    assert r["failed"][0]["reason"].startswith("needs FFmpeg")
+
+
+def test_download_bad_format_clip_and_lookup(fake_ytdlp, have_tools, tmp_path):
+    assert "unknown format: flac" in mcp_server.download(["u"], "flac", folder=str(tmp_path))["failed"][0]["reason"]
+    assert mcp_server.download(["u"], "mp3", clip="9-1", folder=str(tmp_path))["failed"][0]["source"] == "u"
+    fake_ytdlp(fail="ERROR: Private video")
+    r = mcp_server.download(["https://y/p"], "mp3", folder=str(tmp_path))
+    assert r["failed"] == [{"source": "https://y/p", "reason": "Private video"}]

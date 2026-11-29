@@ -10,15 +10,18 @@ from typing import Callable
 
 from mcp.server.mcpserver import Context
 
-from . import tools
-from .paths import plan_jobs, scan
+from . import links, tools
+from .links import LINK_TARGETS, default_folder, parse_clip, plan_links
+from .paths import Job, plan_jobs, scan
 from .registry import Options, ext_of, load_all, targets_for
-from .runner import Event, run
+from .runner import Event, Report, run
 from .split import estimate_tokens, parse_pages
 
 READ_LIMIT_TOKENS = 25_000  # one read_markdown call; a whole datasheet is several times this
 _MARKER = re.compile(r"^<!-- page (\d+) -->$", re.M)
-_NEEDS = {"pandoc": "needs Pandoc", "ffmpeg": "needs FFmpeg", "office": "needs Microsoft Office or LibreOffice"}
+_NEEDS = {"pandoc": "needs Pandoc", "ffmpeg": "needs FFmpeg", "office": "needs Microsoft Office or LibreOffice",
+          "yt-dlp": "needs yt-dlp"}
+NEEDS_YTDLP = "needs yt-dlp: download one link in the Recast window first"
 
 
 def list_targets(path: str) -> dict[str, list[str]]:
@@ -52,23 +55,37 @@ def convert(paths: list[str], target: str, pages: str | None = None, verify_tabl
     opts = Options(save_images=save_images, verify_tables=verify_tables, pages=page_range, split_tokens=split_tokens)
     plan = plan_jobs(existing, {e: want for e in found if want in targets_for(e)}, opts)
     result["skipped"] = [str(p) for p in plan.skipped]
-    missing = set(tools.missing_tools(plan.jobs))
-    jobs = []
-    for j in plan.jobs:
+    jobs = _without_missing_tools(plan.jobs, result)
+    _collect(run(jobs, opts, on_event=_counter(on_progress, len(jobs))), result)
+    return result
+
+
+def _without_missing_tools(jobs: list[Job], result: dict) -> list[Job]:
+    """Jobs whose tools are installed; the rest go under "failed". No silent downloads from here: the window asks."""
+    missing = set(tools.missing_tools(jobs))
+    keep = []
+    for j in jobs:
         need = next((n for n in j.route.needs if n in missing), None)
-        if need:  # no silent downloads from here: the window asks first
+        if need:
             result["failed"].append({"source": str(j.sources[0]), "reason": f"{_NEEDS.get(need, need)}: convert one "
                                      "file in the Recast window once so it can offer the download"})
         else:
-            jobs.append(j)
-    done_count = [0]
+            keep.append(j)
+    return keep
+
+
+def _counter(on_progress: Callable[[int, int], None] | None, total: int) -> Callable[[Event], None]:
+    done = [0]
 
     def on_event(ev: Event) -> None:
-        if on_progress and ev.status in ("done", "failed"):
-            done_count[0] += 1
-            on_progress(done_count[0], len(jobs))
+        if on_progress and ev.status in ("done", "failed", "cancelled"):
+            done[0] += 1
+            on_progress(done[0], total)
 
-    report = run(jobs, opts, on_event=on_event)
+    return on_event
+
+
+def _collect(report: Report, result: dict) -> None:
     warnings: dict[Path, list[str]] = {}
     for j, w in report.warnings:
         warnings.setdefault(j.dst, []).append(w)
@@ -82,6 +99,46 @@ def convert(paths: list[str], target: str, pages: str | None = None, verify_tabl
             "tokens": sum(estimate_tokens(o.read_text("utf-8", errors="replace")) for o in mds) if mds else None,
         })
     result["failed"] += [{"source": str(j.sources[0]), "reason": r} for j, r in report.failed]
+
+
+def download(urls: list[str], format: str = "mp3", clip: str | None = None, folder: str | None = None,
+             on_progress: Callable[[int, int], None] | None = None) -> dict:
+    """Download posted videos (YouTube, Instagram, TikTok, ...) as "mp3", "m4a", "opus", "mp4", "original", or
+    "transcript" (Markdown from the video's subtitles). A playlist link downloads every item.
+
+    `clip` keeps only part, like "1:20-3:45". Files go to `folder`, else the folder chosen in the Recast window
+    (Downloads\\Recast by default). Uses the sign-in chosen in the window, if any."""
+    load_all()
+    result: dict = {"converted": [], "failed": [], "skipped": []}
+
+    def fail_all(reason: str) -> dict:
+        result["failed"] = [{"source": u, "reason": reason} for u in urls]
+        return result
+
+    want = format.strip().lower().lstrip(".")
+    target = {"transcript": "md", "markdown": "md"}.get(want, want)
+    if target not in LINK_TARGETS:
+        return fail_all(f"unknown format: {format}; use mp3, m4a, opus, mp4, original or transcript")
+    try:
+        clip_range = parse_clip(clip or "")
+    except ValueError as e:
+        return fail_all(str(e))
+    if tools.find_tool("yt-dlp") is None:
+        return fail_all(NEEDS_YTDLP)
+    from PySide6.QtCore import QSettings
+
+    saved = QSettings("recast", "recast")  # the window's choices
+    cookies = saved.value("links/signin", "") or ""
+    out = Path(folder or saved.value("links/folder", "") or default_folder())
+    found = []
+    for u in dict.fromkeys(urls):
+        try:
+            found += links.lookup(u, cookies)
+        except Exception as e:  # noqa: BLE001 — one bad link never stops the others
+            result["failed"].append({"source": u, "reason": str(e) if isinstance(e, LookupError)
+                                     else f"{type(e).__name__}: {e}"})
+    jobs = _without_missing_tools(plan_links(found, target, out, set()), result)
+    _collect(run(jobs, Options(cookies=cookies, clip=clip_range), on_event=_counter(on_progress, len(jobs))), result)
     return result
 
 
@@ -113,13 +170,12 @@ def _server():
     server = MCPServer("Recast", instructions=(
         "Recast converts files on this computer: documents, PDFs (datasheets to Markdown), images, video, audio, "
         "archives. Call list_targets first if unsure what a file can become. Converted files are saved next to the "
-        "originals. For long Markdown, read it a few pages at a time with read_markdown(path, pages)."))
+        "originals. For long Markdown, read it a few pages at a time with read_markdown(path, pages). "
+        "download saves posted videos from links (YouTube, Instagram, TikTok, ...) as audio, video or a transcript."))
     server.tool(name="list_targets")(list_targets)
     server.tool(name="read_markdown")(read_markdown)
 
-    @server.tool(name="convert", description=convert.__doc__)
-    async def convert_tool(paths: list[str], target: str, pages: str | None = None, verify_tables: bool = False,
-                           save_images: bool = False, split_tokens: int = 0, ctx: Context | None = None) -> dict:
+    def bridge(ctx: Context | None) -> Callable[[int, int], None]:
         loop = anyio.lowlevel.current_token()  # progress comes from the runner's own threads, not anyio's
 
         def progress(done: int, total: int) -> None:
@@ -130,8 +186,20 @@ def _server():
             except Exception:  # noqa: BLE001 — a lost progress note must never fail a conversion
                 pass
 
+        return progress
+
+    @server.tool(name="convert", description=convert.__doc__)
+    async def convert_tool(paths: list[str], target: str, pages: str | None = None, verify_tables: bool = False,
+                           save_images: bool = False, split_tokens: int = 0, ctx: Context | None = None) -> dict:
+        progress = bridge(ctx)
         return await anyio.to_thread.run_sync(
             lambda: convert(paths, target, pages, verify_tables, save_images, split_tokens, progress))
+
+    @server.tool(name="download", description=download.__doc__)
+    async def download_tool(urls: list[str], format: str = "mp3", clip: str | None = None, folder: str | None = None,
+                            ctx: Context | None = None) -> dict:
+        progress = bridge(ctx)
+        return await anyio.to_thread.run_sync(lambda: download(urls, format, clip, folder, progress))
 
     return server
 
