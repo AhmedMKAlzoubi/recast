@@ -40,7 +40,7 @@ From a local checkout: `.\install.ps1 -Source C:\path\to\convertr`
 ## Datasheets to Markdown
 
 - Tables become Markdown tables. Tables with merged cells become HTML tables inside the Markdown, so no value lands in the wrong column.
-- Repeated page headers and footers are removed. Pictures become a one-line `[figure: caption]`, which keeps the file small. Tick **Save images from PDFs** to keep them as files instead.
+- Repeated page headers and footers are removed. Pictures become a one-line `[figure: caption]`, which keeps the file small. Tick **Save images** to keep them as files instead: the Markdown then comes as one folder, `<name>/<name>.md` with an `images` folder beside it, so the links keep working if you rename the file or move the folder.
 - Every page starts with `<!-- page N -->`, so you can point the AI at a page.
 - Section headings keep their depth (3.9.1 sits under 3.9). Table-of-contents dot leaders, the padding that lines table columns up, and marks repeated in the same spot on every page are left out, so fewer tokens go to layout.
 - **Verify tables** (optional) checks every number and name in each table against the PDF's own text. A table that doesn't match gets a warning line above it and is listed in the summary.
@@ -59,11 +59,12 @@ Drag a link from your browser onto the circle, or copy it and press **Ctrl+V** w
 - **Original**: the best quality the site has, as it serves it (often WebM, up to 4K).
 - **Transcript**: the video's subtitles as Markdown, a paragraph about every minute with its time. It only shows when the video has subtitles or captions.
 
-The gear card has three options for links:
+The gear card has two options for links:
 
 - **From – To**: download only part, like `1:20-3:45`. It applies to every video in a playlist, and to transcripts.
 - **Sign in with**: only for posts that need you signed in (some Instagram and TikTok posts). Choose Firefox, Chrome, Edge, Brave, or a cookies.txt file. Recast never stores your sign-in. On Windows, Chrome and Edge often keep theirs locked; Firefox or a cookies.txt file works when they don't.
-- **Save to**: where downloads go. The default is `Downloads\Recast`. A playlist gets its own folder.
+
+Downloads go to the **Save to** folder (see below), or to `Downloads\Recast` when files are saved next to their originals, since a link has none. A playlist gets its own folder.
 
 Downloads use [yt-dlp](https://github.com/yt-dlp/yt-dlp). Recast asks once before downloading it (about 24 MB, checksum-checked), then lets it update itself at most once a day, because sites change often. If a site changed and a download fails, Recast updates yt-dlp and tries that link once more.
 
@@ -87,7 +88,7 @@ If a conversion needs FFmpeg, Pandoc or yt-dlp and they aren't downloaded yet, c
 
 ## Good to know
 
-- Output goes next to the original file. A dropped folder is mirrored into `<folder>_converted`. Originals are never changed, and nothing is overwritten: a name that is taken gets ` (1)`.
+- Output goes next to the original file, or into one folder you choose with **Save to** in the gear card. A dropped folder is mirrored into `<folder>_converted`. Originals are never changed, and nothing is overwritten: a name that is taken gets ` (1)`.
 - FFmpeg (video, audio) and Pandoc (Markdown and documents) are downloaded the first time they are needed, after asking, and checked against pinned checksums.
 - Word, PowerPoint and Excel conversions use Microsoft Office when it is installed (best layout fidelity), otherwise LibreOffice. Word and Excel run as the app's own hidden copy and never touch documents you have open. PowerPoint only allows one copy, so slides are converted in your PowerPoint if it is open; the app never closes it or your decks.
 - Excel can stall exporting to PDF when the default printer is an offline network printer. Recast stops it after 5 minutes, reports that file, and fails the batch's other Excel files straight away instead of waiting again. Setting **Microsoft Print to PDF** as the default printer avoids it.
