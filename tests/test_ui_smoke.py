@@ -291,3 +291,109 @@ def test_saved_position_off_screen_comes_back(settings):
     w = MainWindow(settings)
     visible = any(s.availableGeometry().intersects(QRect(w.pos(), w.size())) for s in QGuiApplication.screens())
     assert visible
+
+
+# ---------- links ----------
+@pytest.fixture
+def fake_lookup(monkeypatch):
+    """Links look themselves up instantly: the title is the url's last character; urls ending in 'bad' fail."""
+    from recast import links, tools
+    from recast.links import Link
+
+    def lookup(url, cookies=""):
+        if url.endswith("bad"):
+            raise LookupError("offline")
+        return [Link(url, title=url[-1])]
+
+    monkeypatch.setattr(links, "lookup", lookup)
+    real = tools.find_tool
+    monkeypatch.setattr(tools, "find_tool", lambda n: Path("C:/fake/yt-dlp.exe") if n == "yt-dlp" else real(n))
+
+
+def test_drop_links_shows_link_petals(settings, fake_lookup):
+    from recast.ui.main_window import MainWindow
+
+    w = MainWindow(settings)
+    w.add_links(["https://y/a", "https://y/b"])
+    wait_for(w.links_ready, 5000)
+    assert w.current_type() == "link" and w.target_for("link") == "mp3" and w.type_label.text() == "LINKS"
+    assert [k for k, _ in w.targets_shown()][:1] == ["mp3"] and w.convert_btn.text() == "Download 2 videos"
+    assert dict(w.targets_shown())["md"] == "Transcript" and w.convert_btn.isEnabled()
+
+
+def test_failed_lookup_listed_others_kept(settings, fake_lookup):
+    from recast.ui.main_window import MainWindow
+
+    w = MainWindow(settings)
+    w.add_links(["https://y/a", "https://y/bad"])
+    wait_for(w.links_ready, 5000)
+    assert [lk.url for lk in w.links] == ["https://y/a"] and "1 failed" in w.count_line.text()
+    assert "offline" in w.count_line.toolTip()
+
+
+def test_only_failed_links_show_the_reason(settings, fake_lookup):
+    from recast.ui.main_window import MainWindow
+
+    w = MainWindow(settings)
+    w.add_links(["https://y/bad"])
+    wait_for(w.links_ready, 5000)
+    assert w.page() == "dropped" and "offline" in w.count_line.text() and not w.convert_btn.isEnabled()
+
+
+def test_paste_adds_links(settings, fake_lookup, qapp):
+    from PySide6.QtWidgets import QApplication
+
+    from recast.ui.main_window import MainWindow
+
+    QApplication.clipboard().setText("https://y/a https://y/a")
+    w = MainWindow(settings)
+    w.paste()
+    wait_for(w.links_ready, 5000)
+    assert len(w.links) == 1
+
+
+def test_transcript_petal_only_with_subs(settings, monkeypatch, fake_lookup):
+    from recast import links
+    from recast.links import Link
+    from recast.ui.main_window import MainWindow
+
+    monkeypatch.setattr(links, "lookup", lambda u, c="": [Link(u, title="t", has_subs=False)])
+    w = MainWindow(settings)
+    w.add_links(["https://y/a"])
+    wait_for(w.links_ready, 5000)
+    assert "md" not in [k for k, _ in w.targets_shown()] and w.convert_btn.text() == "Download"
+
+
+def test_link_options_rows_and_bad_clip(settings, fake_lookup):
+    from recast.ui.main_window import MainWindow
+
+    w = MainWindow(settings)
+    w.add_links(["https://y/a"])
+    wait_for(w.links_ready, 5000)
+    assert {"clip", "signin", "folder"} <= set(w.options_card().visible_options())
+    w.options.clip.setText("3:00-1:00")
+    assert not w.convert_btn.isEnabled()
+    w.options.clip.setText("1:00-3:00")
+    assert w.convert_btn.isEnabled() and w._options().clip == (60.0, 180.0)
+
+
+def test_signin_choice_reaches_options(settings, fake_lookup):
+    from recast.ui.main_window import MainWindow
+
+    w = MainWindow(settings)
+    w.add_links(["https://y/a"])
+    wait_for(w.links_ready, 5000)
+    w.options.signin.setCurrentIndex(w.options.signin.findData("firefox"))
+    assert w._options().cookies == "firefox" and settings.value("links/signin") == "firefox"
+
+
+def test_mixed_drop_keeps_links_after_adding_files(settings, fake_lookup, tmp_path):
+    from recast.ui.main_window import MainWindow
+
+    w = MainWindow(settings)
+    w.add_links(["https://y/a"])
+    wait_for(w.links_ready, 5000)
+    w.add_paths([make_png(tmp_path / "a.png")])
+    assert set(w.group_exts()) == {"link", "png"}
+    w.clear()
+    assert w.links == [] and w.page() == "empty"

@@ -1,12 +1,15 @@
 """Small popup cards beside the flower: options (gear) and the problems list (done page)."""
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QScrollArea, QSpinBox, QVBoxLayout,
-    QWidget,
+    QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea,
+    QSpinBox, QVBoxLayout, QWidget,
 )
 
+from ..links import BROWSERS, default_folder, parse_clip
 from ..split import parse_pages
 
 THEMES = [("system", "Follow Windows"), ("light", "Light"), ("dark", "Dark")]
@@ -52,7 +55,7 @@ class OptionsCard(Card):
     changed = Signal()
 
     def __init__(self, parent: QWidget, settings):
-        super().__init__(parent, 220)
+        super().__init__(parent, 248)
         self.settings = settings
         self.title = self.heading("Options")
         self.rows: dict[str, QWidget] = {}
@@ -94,6 +97,7 @@ class OptionsCard(Card):
         rl.addWidget(self.split_k, 1)
         self.box.addWidget(row)
         self.rows["split"], self.boxes["split"] = row, split
+        self._link_rows(settings)
         self.app_heading = self.heading("App")
         row = QWidget()
         rl = QHBoxLayout(row)
@@ -106,6 +110,91 @@ class OptionsCard(Card):
         rl.addWidget(self.theme_combo, 1)
         self.box.addWidget(row)
         self.rows["theme"] = row
+
+    @staticmethod
+    def _row(label: str, field: QWidget) -> QWidget:
+        row = QWidget()
+        rl = QHBoxLayout(row)
+        rl.setContentsMargins(0, 0, 0, 0)
+        rl.addWidget(QLabel(label))
+        rl.addWidget(field, 1)
+        return row
+
+    def _link_rows(self, settings) -> None:
+        """Links: only part of a video, the sign-in to use, and where downloads go."""
+        self.clip = QLineEdit(placeholderText="whole video", objectName="field")
+        self.clip.setToolTip("Only this part, like 1:20-3:45")
+        self.clip.textChanged.connect(lambda: self._mark(self.clip, self.clip_ok()))
+        self.rows["clip"] = self._row("From – To", self.clip)
+        self.box.addWidget(self.rows["clip"])
+        self.signin = QComboBox()
+        self.signin.setToolTip("Only for posts that need you signed in. Recast never stores your sign-in.")
+        self.signin.addItem("None", "")
+        for b in BROWSERS:
+            self.signin.addItem(b.capitalize(), b)
+        saved = settings.value("links/signin", "") or ""
+        if saved and saved not in BROWSERS:
+            self.signin.addItem(Path(saved).name, saved)
+        self.signin.addItem("cookies.txt file…", "?file")
+        self.signin.setCurrentIndex(max(self.signin.findData(saved), 0))
+        self._signin_at = self.signin.currentIndex()
+        self.signin.currentIndexChanged.connect(self._signin_chosen)
+        self.rows["signin"] = self._row("Sign in with", self.signin)
+        self.box.addWidget(self.rows["signin"])
+        self.folder_btn = QPushButton()
+        self.folder_btn.setProperty("link", True)
+        self.folder_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.folder_btn.clicked.connect(self._pick_folder)
+        self.rows["folder"] = self.folder_btn
+        self.box.addWidget(self.folder_btn)
+        self._show_folder()
+
+    def _signin_chosen(self, i: int) -> None:
+        value = self.signin.itemData(i)
+        if value == "?file":
+            path, _ = QFileDialog.getOpenFileName(self, "Cookies file", "", "Cookies (*.txt);;All files (*)")
+            self.signin.blockSignals(True)
+            if path:
+                self.signin.insertItem(i, Path(path).name, path)
+                self.signin.setCurrentIndex(i)
+            else:
+                self.signin.setCurrentIndex(self._signin_at)
+            self.signin.blockSignals(False)
+            value = self.signin.currentData()
+        self._signin_at = self.signin.currentIndex()
+        self.settings.setValue("links/signin", value)
+        self.changed.emit()
+
+    def links_folder(self) -> Path:
+        return Path(self.settings.value("links/folder", "") or default_folder())
+
+    def _show_folder(self) -> None:
+        folder = self.links_folder()
+        self.folder_btn.setText(f"Save to: {folder.name}")
+        self.folder_btn.setToolTip(str(folder))
+
+    def _pick_folder(self) -> None:
+        path = QFileDialog.getExistingDirectory(self, "Save links to", str(self.links_folder()))
+        if path:
+            self.settings.setValue("links/folder", path)
+            self._show_folder()
+
+    def clip_range(self) -> tuple[float, float] | None:
+        """The clip field, parsed; raises ValueError if it isn't a range."""
+        return parse_clip(self.clip.text())
+
+    def clip_ok(self) -> bool:
+        try:
+            self.clip_range()
+            return True
+        except ValueError:
+            return False
+
+    def _mark(self, field: QLineEdit, ok: bool) -> None:
+        field.setProperty("bad", not ok)
+        field.style().unpolish(field)
+        field.style().polish(field)
+        self.changed.emit()
 
     def show_for(self, ext: str, target: str, applies: dict[str, bool]) -> None:
         """`applies` maps option name -> whether it applies to this type and target."""
@@ -125,10 +214,7 @@ class OptionsCard(Card):
             return False
 
     def _check_pages(self) -> None:
-        self.pages.setProperty("bad", not self.pages_ok())
-        self.pages.style().unpolish(self.pages)
-        self.pages.style().polish(self.pages)
-        self.changed.emit()
+        self._mark(self.pages, self.pages_ok())
 
     def visible_options(self) -> list[str]:
         return [n for n, row in self.rows.items() if not row.isHidden()]

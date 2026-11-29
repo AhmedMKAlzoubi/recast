@@ -5,17 +5,20 @@ between petals pass clicks to whatever is behind. Docs: docs/design/mockup-v3.ht
 from __future__ import annotations
 
 import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from math import cos, radians, sin
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, QPointF, QRect, QSettings, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QFileDialog, QHBoxLayout, QLabel, QMessageBox, QProgressBar, QProgressDialog, QPushButton,
     QStackedWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
-from .. import tools
+from .. import links, tools
+from ..links import Link, link_targets, links_in, plan_links
 from ..paths import plan_jobs, scan
 from ..registry import IMAGE_EXTS, Options, targets_for
 from . import theme
@@ -29,9 +32,13 @@ NAMES = {"md": "Markdown", "pdf": "PDF", "docx": "Word (DOCX)", "docx-clean": "W
          "tar.gz": "TAR.GZ", "tar.xz": "TAR.XZ"}
 SHORT = {"md": "Markdown", "docx": "Word", "docx-clean": "Word · clean", "tar.gz": "TAR.GZ", "tar.xz": "TAR.XZ"}
 DEFAULTS = {"pdf": "md", "docx": "pdf", "doc": "pdf", "rtf": "pdf", "odt": "pdf", "xlsx": "pdf", "md": "docx",
-            "mp4": "mkv"}
+            "mp4": "mkv", "link": "mp3"}
 PREFERRED = ["png", "jpg", "mp4", "mp3", "wav", "zip", "pdf", "md", "docx"]  # first one a type can become
-TOOL_NAMES = {"ffmpeg": "FFmpeg (video and audio)", "pandoc": "Pandoc (Markdown and documents)"}
+TOOL_NAMES = {"ffmpeg": "FFmpeg (video and audio)", "pandoc": "Pandoc (Markdown and documents)",
+              "yt-dlp": "yt-dlp (downloads from video sites)"}
+LINK_SHORT = {"mp3": "MP3", "m4a": "M4A", "opus": "Opus", "mp4": "MP4", "original": "Original", "md": "Transcript"}
+LINK_NAMES = {"mp3": "MP3 audio", "m4a": "M4A audio (AAC)", "opus": "Opus audio", "mp4": "MP4 video (plays everywhere)",
+              "original": "Original quality, as the site serves it", "md": "Transcript (Markdown)"}
 DOCLING_SOURCES = {"pdf", "pptx", "png", "jpg", "tiff", "bmp", "webp"}
 RIM = [("gear", "Options", -58), ("minimize", "Minimize", -42), ("close", "Close", -26)]  # degrees on the rim
 CENTER = QRect(SIZE // 2 - 84, SIZE // 2 - 78, 168, 156)  # the controls inside the circle
@@ -39,6 +46,8 @@ CENTER = QRect(SIZE // 2 - 84, SIZE // 2 - 78, 168, 156)  # the controls inside 
 
 def target_label(src: str, target: str) -> str:
     """Full name, for tooltips and the accessible name."""
+    if src == "link":
+        return LINK_NAMES[target]
     if src == "pdf" and target == "docx":
         return "Word, keep layout"  # Microsoft Word's own PDF reflow; "clean structure" is the Docling route
     return NAMES.get(target, target.upper())
@@ -46,6 +55,8 @@ def target_label(src: str, target: str) -> str:
 
 def short_label(src: str, target: str) -> str:
     """Petal label."""
+    if src == "link":
+        return LINK_SHORT[target]
     if src == "pdf" and target == "docx":
         return "Word · layout"
     return SHORT.get(target, target.upper())
@@ -85,12 +96,17 @@ def _html(text: str) -> str:
 class MainWindow(QWidget):
     finished = Signal(object)  # runner.Report
     tokens_ready = Signal()  # PDF token estimates computed in the background
+    links_ready = Signal()  # a lookup of dropped or pasted links finished
+    _links_found = Signal(object, object, object)  # urls, [Link], [(url, reason)] — from the lookup thread
 
     def __init__(self, settings: QSettings | None = None):
         super().__init__(None, Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
         self.settings = settings or open_settings()
         self.progress = Progress(self.settings)
         self.paths: list[Path] = []
+        self.links: list[Link] = []
+        self.link_problems: list[tuple[Link, str]] = []
+        self._looking_up: set[str] = set()
         self.found: dict[str, list[Path]] = {}
         self.choice: dict[str, str] = {}
         self.types: list[str] = []
@@ -133,6 +149,8 @@ class MainWindow(QWidget):
         self.token_cache: dict[Path, int] = {}
         self.tokens_ready.connect(lambda: self._refresh_dropped(petals=False))
         self.problems = ProblemsCard(self)
+        self._links_found.connect(self._on_links_found)
+        QShortcut(QKeySequence.StandardKey.Paste, self, activated=self.paste)
         self.timer = QTimer(self, interval=500)
         self.timer.timeout.connect(self._refresh_progress)
         self._show("empty")
@@ -299,7 +317,7 @@ class MainWindow(QWidget):
 
     # ---------- files ----------
     def dragEnterEvent(self, e):
-        if e.mimeData().hasUrls() and self.thread is None:
+        if (e.mimeData().hasUrls() or e.mimeData().hasText()) and self.thread is None:
             e.acceptProposedAction()
             self.flower.set_drag_hover(True)
 
@@ -309,7 +327,21 @@ class MainWindow(QWidget):
     def dropEvent(self, e):
         self.flower.set_drag_hover(False)
         if self.thread is None:
-            self.add_paths([Path(u.toLocalFile()) for u in e.mimeData().urls() if u.isLocalFile()])
+            self._take(e.mimeData())
+
+    def paste(self) -> None:
+        """Ctrl+V: links (or files copied in Explorer) from the clipboard. Read only now, never watched."""
+        if self.thread is None:
+            self._take(QApplication.clipboard().mimeData())
+
+    def _take(self, mime) -> None:
+        files = [Path(u.toLocalFile()) for u in mime.urls() if u.isLocalFile()]
+        web = [u.toString() for u in mime.urls() if not u.isLocalFile()]
+        urls = links_in(" ".join(web) or (mime.text() if not files else ""))
+        if files or not urls:
+            self.add_paths(files)
+        if urls:
+            self.add_links(urls)
 
     def receive(self, paths: list[Path]) -> None:
         """Paths from a second launch (Explorer's "Convert with Recast"): shown now, or after the current run."""
@@ -327,17 +359,98 @@ class MainWindow(QWidget):
 
     def add_paths(self, paths: list[Path]) -> None:
         if self.page() == "done":
-            self.paths = []
+            self._forget()
         self.paths += [p for p in paths if p not in self.paths]
         self.found = scan(self.paths)
-        convertible = [e for e in self.found if targets_for(e)]
+        self._regroup()
+        self._estimate_tokens(self.found.get("pdf", []))
+
+    def _forget(self) -> None:
+        self.paths, self.links, self.link_problems, self._looking_up = [], [], [], set()
+
+    def _regroup(self, show: str | None = None) -> None:
+        """Recompute the types from the files and links, then show them (`show`: the type to switch to)."""
+        self.found = {e: v for e, v in self.found.items() if e != "link"}
+        if self.links or self.link_problems or self._looking_up:
+            self.found["link"] = list(self.links)
+        convertible = [e for e in self.found if self._targets(e)]
         self.types = sorted(convertible, key=lambda e: -len(self.found[e]))
         for ext in self.types:
             self.choice.setdefault(ext, self._remembered(ext))
-        self.type_i = min(self.type_i, max(len(self.types) - 1, 0))
+            if self.choice[ext] not in self._targets(ext):  # e.g. MP4 picked, then every link is audio-only
+                self.choice[ext] = self._remembered(ext)
+        self.type_i = self.types.index(show) if show in self.types else min(self.type_i, max(len(self.types) - 1, 0))
         self._show("dropped" if self.types else "empty")
         self._refresh_dropped()
-        self._estimate_tokens(self.found.get("pdf", []))
+
+    # ---------- links ----------
+    def add_links(self, urls: list[str]) -> None:
+        """Look the links up off the UI thread; links_ready fires when they are on the circle."""
+        if self.thread is not None:
+            return
+        if self.page() == "done":
+            self._forget()
+        known = {lk.url for lk in self.links} | self._looking_up
+        new = [u for u in dict.fromkeys(urls) if u not in known]
+        if not new:
+            return
+        if tools.find_tool("yt-dlp") is None and not self._provide("yt-dlp"):
+            return
+        self._looking_up |= set(new)
+        cookies = self.settings.value("links/signin", "") or ""
+
+        def one(url: str):
+            try:
+                return links.lookup(url, cookies)
+            except LookupError as e:
+                return str(e)
+            except Exception as e:  # noqa: BLE001 — shown with the link, never lost
+                return f"{type(e).__name__}: {e}"
+
+        def work():
+            with ThreadPoolExecutor(4) as ex:
+                results = list(ex.map(one, new))
+            found = [lk for r in results if isinstance(r, list) for lk in r]
+            problems = [(u, r) for u, r in zip(new, results) if isinstance(r, str)]
+            try:
+                self._links_found.emit(new, found, problems)
+            except RuntimeError:  # the window was closed meanwhile
+                pass
+
+        threading.Thread(target=work, daemon=True).start()
+        self._regroup(show="link")
+
+    def _on_links_found(self, urls, found, problems) -> None:
+        asked = {u for u in urls if u in self._looking_up}  # Clear during the lookup drops its results
+        self._looking_up -= asked
+        if asked:
+            have = {lk.url for lk in self.links}
+            for lk in found:
+                if lk.url not in have:
+                    self.links.append(lk)
+                    have.add(lk.url)
+            self.link_problems += [(Link(u), r) for u, r in problems if u in asked]
+            self._regroup(show="link")
+        self.links_ready.emit()
+
+    def _targets(self, ext: str) -> list[str]:
+        return link_targets(self.links) if ext == "link" else targets_for(ext)
+
+    def _link_line(self) -> str:
+        def cut(s: str) -> str:
+            return s if len(s) <= 28 else s[:27] + "…"
+
+        n, bad = len(self.links), len(self.link_problems)
+        if self._looking_up:
+            k = len(self._looking_up)
+            line = f"Looking up {k} link{'s' if k != 1 else ''}…"
+        elif n == 1:
+            line = cut(self.links[0].name)
+        elif n:
+            line = f"{n} videos"
+        else:
+            return cut(self.link_problems[0][1]) if bad == 1 else f"{bad} links failed"
+        return line + (f" · {bad} failed" if bad else "")
 
     def _estimate_tokens(self, pdfs: list[Path]) -> None:
         """Token estimates from the PDFs' text layer, off the UI thread so a big drop doesn't freeze the window."""
@@ -359,11 +472,12 @@ class MainWindow(QWidget):
         threading.Thread(target=work, daemon=True).start()
 
     def clear(self) -> None:
-        self.paths, self.found, self.types, self.type_i = [], {}, [], 0
+        self._forget()
+        self.found, self.types, self.type_i = {}, [], 0
         self._show("empty")
 
     def _remembered(self, ext: str) -> str:
-        targets = targets_for(ext)
+        targets = self._targets(ext)
         for t in (self.settings.value(f"target/{ext}"), DEFAULTS.get(ext), *PREFERRED):
             if t in targets:
                 return t
@@ -403,7 +517,7 @@ class MainWindow(QWidget):
 
     def petal_order(self, ext: str) -> list[str]:
         """The type's default on top, then the rest in registry order; picking a petal never moves it."""
-        targets = targets_for(ext)
+        targets = self._targets(ext)
         first = next((t for t in (DEFAULTS.get(ext), *PREFERRED) if t in targets), targets[0])
         return [first] + [t for t in targets if t != first]
 
@@ -430,10 +544,10 @@ class MainWindow(QWidget):
         if not ext:
             return
         if petals:
-            tips = {t: target_label(ext, t) for t in targets_for(ext)}
+            tips = {t: target_label(ext, t) for t in self._targets(ext)}
             self.flower.set_petals(self.targets_shown(), self.choice[ext], tips)
         many = len(self.types) > 1
-        self.type_label.setText(ext.upper())
+        self.type_label.setText("LINKS" if ext == "link" else ext.upper())
         self.prev_btn.setVisible(many)
         self.next_btn.setVisible(many)
         self.dots.setVisible(many)
@@ -449,9 +563,15 @@ class MainWindow(QWidget):
         self.count_line.setText(line + (f" · {skipped} skipped" if skipped else ""))
         self.count_line.setToolTip("Can't be converted: " + ", ".join(
             f".{e}" if e else "no extension" for e in self.unconvertible_exts()) if skipped else "")
-        self.convert_btn.setText(f"Convert {n_all}" if many else "Convert")
+        if ext == "link":
+            self.count_line.setText(self._link_line())
+            self.count_line.setToolTip("\n".join(f"{lk.url} · {r}" for lk, r in self.link_problems))
+        if self.types == ["link"]:
+            self.convert_btn.setText(f"Download {n_all} videos" if n_all > 1 else "Download")
+        else:
+            self.convert_btn.setText(f"Convert {n_all}" if many else "Convert")
         self._options_for_current()
-        self.convert_btn.setEnabled(self._pages_valid())
+        self.convert_btn.setEnabled(self._pages_valid() and self._clip_valid() and n_all > 0 and not self._looking_up)
 
     # ---------- options ----------
     def _applies(self) -> dict[str, bool]:
@@ -460,11 +580,12 @@ class MainWindow(QWidget):
         to_md = target == "md" and ext in DOCLING_SOURCES
         return {"save_images": to_md, "verify_tables": to_md and ext == "pdf",
                 "combine": ext in IMAGE_EXTS and target == "pdf", "theme": True,
-                "pages": ext == "pdf" and target in ("md", "docx-clean"), "split": to_md}
+                "pages": ext == "pdf" and target in ("md", "docx-clean"), "split": to_md,
+                "clip": ext == "link", "signin": ext == "link", "folder": ext == "link"}
 
     def _options_for_current(self) -> None:
         ext = self.current_type()
-        self.options.show_for(ext, short_label(ext, self.choice[ext]) if ext else "", self._applies())
+        self.options.show_for("links" if ext == "link" else ext, short_label(ext, self.choice[ext]) if ext else "", self._applies())
 
     def _pages_apply(self) -> bool:
         return "pdf" in self.types and self.choice.get("pdf") in ("md", "docx-clean")
@@ -478,6 +599,10 @@ class MainWindow(QWidget):
             return True
         except ValueError:
             return False
+
+    def _clip_valid(self) -> bool:
+        """The clip field must parse whenever links are in the drop, whichever type is on screen."""
+        return "link" not in self.types or self.options.clip_ok()
 
     def options_card(self) -> OptionsCard:
         self._options_for_current()
@@ -495,13 +620,18 @@ class MainWindow(QWidget):
             pages = parse_pages(self.options.pages.text())
         return Options(save_images=box["save_images"].isChecked(), verify_tables=box["verify_tables"].isChecked(),
                        combine_images=self.combine_visible() and box["combine"].isChecked(), pages=pages,
-                       split_tokens=self.options.split_k.value() * 1000 if box["split"].isChecked() else 0)
+                       split_tokens=self.options.split_k.value() * 1000 if box["split"].isChecked() else 0,
+                       cookies=self.options.signin.currentData() or "",
+                       clip=self.options.clip_range() if "link" in self.types else None)
 
     # ---------- run ----------
     def start(self) -> None:
         opts = self._options()
-        plan = plan_jobs(self.paths, {e: self.choice[e] for e in self.types}, opts)
-        self.dropped: list[tuple[Path, str]] = []
+        plan = plan_jobs(self.paths, {e: self.choice[e] for e in self.types if e != "link"}, opts)
+        if self.links:
+            plan.jobs += plan_links(self.links, self.choice["link"], self.options.links_folder(),
+                                    {j.dst for j in plan.jobs})
+        self.dropped: list[tuple[Path | Link, str]] = list(self.link_problems)
         for need in tools.missing_tools(plan.jobs):
             if not self._provide(need):
                 reason = ("needs Microsoft Office or LibreOffice" if need == "office"
@@ -620,7 +750,7 @@ class MainWindow(QWidget):
         self.problems_btn.setVisible(bool(parts))
         self.problems.fill(issues, f"Details in {logs[0].name}" if logs else "")
         self.open_btn.setEnabled(bool(report.done))
-        self.paths = []
+        self._forget()
         self._show("done")
         QApplication.alert(self)  # flash the taskbar if the window is in the background
         self.finished.emit(report)
