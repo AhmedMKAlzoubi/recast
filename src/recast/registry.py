@@ -106,6 +106,16 @@ def set_progress_hook(hook: Callable[[int, int], None] | None) -> None:
     _progress.hook = hook
 
 
+def set_cancel_event(event: threading.Event | None) -> None:
+    """The runner sets this around each job on thread lanes, so long converters (downloads) can stop early."""
+    _progress.cancel = event
+
+
+def cancel_event() -> threading.Event | None:
+    """This job's Cancel, or None. Read it on the job's own thread (it is thread-local) and pass it on."""
+    return getattr(_progress, "cancel", None)
+
+
 def report_progress(done: int, total: int) -> None:
     hook = getattr(_progress, "hook", None)
     if hook is not None:

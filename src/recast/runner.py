@@ -13,7 +13,7 @@ from typing import Callable, Literal, Sequence
 from uuid import uuid4
 
 from .paths import Job, unique_path
-from .registry import LANES, Options, finalizers, load_all, set_progress_hook
+from .registry import LANES, Options, finalizers, load_all, set_cancel_event, set_progress_hook
 
 
 @dataclass(frozen=True)
@@ -37,9 +37,11 @@ def _temp_dir(job: Job, token: str) -> Path:
     return job.dst.parent / f"~recast-{token}"
 
 
-def _execute(job: Job, opts: Options, hook=None, token: str | None = None) -> tuple[list[str], list[Path]]:
+def _execute(job: Job, opts: Options, hook=None, token: str | None = None,
+             cancel: threading.Event | None = None) -> tuple[list[str], list[Path]]:
     """Convert into a private temp folder, then move results next to the real destination."""
     set_progress_hook(hook)
+    set_cancel_event(cancel)
     empty = [s.name for s in job.sources if isinstance(s, Path) and s.stat().st_size == 0]  # a Link isn't a file
     if empty:
         raise ValueError(f"empty file (0 bytes): {', '.join(empty)}")
@@ -61,6 +63,7 @@ def _execute(job: Job, opts: Options, hook=None, token: str | None = None) -> tu
         return list(warnings), outputs
     finally:
         set_progress_hook(None)
+        set_cancel_event(None)
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
@@ -99,7 +102,12 @@ def run(
             shutil.rmtree(_temp_dir(job, tokens.pop(id(job), "")), ignore_errors=True)
             return True
         except BaseException as e:  # noqa: BLE001 — any failure is that file's failure
-            fail(job, f"{type(e).__name__}: {e}")
+            if cancel.is_set():  # stopped by Cancel (a download that was killed), not broken
+                with lock:
+                    report.cancelled.append(job)
+                on_event(Event(job, "cancelled"))
+            else:
+                fail(job, f"{type(e).__name__}: {e}")
             return False
         with lock:
             report.done.append(job)
@@ -139,11 +147,12 @@ def run(
                 # page-level progress only from thread lanes (a callback can't cross into a worker process)
                 hook = None if lane == "cpu" else (lambda d, t, j=job: on_event(Event(j, "progress", progress=(d, t))))
                 token = tokens[id(job)] = uuid4().hex[:8]
+                stop = None if lane == "cpu" else cancel  # an Event can't cross into a worker process either
                 try:
-                    inflight[ex.submit(_execute, job, opts, hook, token)] = job
+                    inflight[ex.submit(_execute, job, opts, hook, token, stop)] = job
                 except BrokenProcessPool:
                     ex = new_pool()
-                    inflight[ex.submit(_execute, job, opts, hook, token)] = job
+                    inflight[ex.submit(_execute, job, opts, hook, token, stop)] = job
             while inflight:
                 settle(wait(inflight, return_when=FIRST_COMPLETED).done)
             for fin in finalizers(lane):
