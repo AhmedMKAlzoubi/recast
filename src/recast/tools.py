@@ -1,4 +1,4 @@
-"""External tools: FFmpeg and Pandoc (downloaded on first use), Office / LibreOffice detection."""
+"""External tools: FFmpeg, Pandoc and yt-dlp (downloaded on first use), Office / LibreOffice detection."""
 from __future__ import annotations
 
 import hashlib
@@ -6,6 +6,8 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
+import time
 import urllib.request
 import zipfile
 from dataclasses import dataclass
@@ -36,7 +38,7 @@ class Pinned:
     url: str
     sha256: str
     size: int
-    exe: str  # path of the main exe inside the zip
+    exe: str  # path of the main exe inside the zip, or the exe's name when the url is the exe itself
 
 
 PINNED: dict[str, Pinned] = {
@@ -51,6 +53,12 @@ PINNED: dict[str, Pinned] = {
         "0144b96e8c7b023fd382ec5ef5bdc475e873f1019d6fa72502492df2c9a94a3b",
         43614099,
         "pandoc-3.14/pandoc.exe",
+    ),
+    "yt-dlp": Pinned(  # updates itself afterwards (update_ytdlp); the pin only covers the first download
+        "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp.exe",
+        "622ed48023cac1daa52a3bf3a6ac38f03514de214b5f0fa069389fd0f6d17e5c",
+        23627865,
+        "yt-dlp.exe",
     ),
 }
 _COMPANIONS = {"ffmpeg": ("ffprobe.exe",)}
@@ -81,6 +89,9 @@ def download_tool(name: str, progress: Callable[[int, int], None] | None = None)
                     progress(done, pin.size)
         if digest.hexdigest() != pin.sha256:
             raise RuntimeError(f"checksum mismatch for {name} download — not installed")
+        if pin.url.endswith(".exe"):  # a single exe, not a zip
+            os.replace(zpath, BIN_DIR / pin.exe)
+            return BIN_DIR / pin.exe
         wanted = {Path(pin.exe).name, *_COMPANIONS.get(name, ())}
         folder = pin.exe.rpartition("/")[0]
         with zipfile.ZipFile(zpath) as z:
@@ -92,6 +103,30 @@ def download_tool(name: str, progress: Callable[[int, int], None] | None = None)
                         shutil.copyfileobj(src, dst)
                     os.replace(staged, BIN_DIR / base)  # an interrupted extract never leaves a broken exe
     return BIN_DIR / Path(pin.exe).name
+
+
+_update_lock = threading.Lock()
+_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+def update_ytdlp(max_age_s: float = 86400) -> bool:
+    """Let yt-dlp update itself, at most once a day (sites change often). True only if it got a new version.
+
+    An attempt counts even when it fails (offline), so a batch of links doesn't retry it for every link."""
+    exe = find_tool("yt-dlp")
+    if exe is None:
+        return False
+    stamp = BIN_DIR / "yt-dlp.updated"
+    with _update_lock:
+        if stamp.exists() and time.time() - stamp.stat().st_mtime < max_age_s:
+            return False
+        try:
+            stamp.parent.mkdir(parents=True, exist_ok=True)
+            stamp.touch()
+            r = subprocess.run([str(exe), "-U"], capture_output=True, text=True, timeout=120, creationflags=_NO_WINDOW)
+            return "Updated yt-dlp to" in (r.stdout or "")
+        except Exception:  # noqa: BLE001 — a failed update must never stop a download
+            return False
 
 
 def office_backend() -> Literal["msoffice", "libreoffice"] | None:

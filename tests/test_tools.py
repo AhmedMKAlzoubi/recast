@@ -122,3 +122,47 @@ def test_old_bin_dir_is_moved(tmp_path):
     (old / "ffmpeg.exe").write_bytes(b"x")
     assert tools._bin_dir(tmp_path) == tmp_path / "Recast" / "bin"
     assert (tmp_path / "Recast" / "bin" / "ffmpeg.exe").read_bytes() == b"x" and not old.exists()
+
+
+def test_download_plain_exe(tmp_path, monkeypatch):
+    monkeypatch.setattr(tools, "BIN_DIR", tmp_path / "bin")
+    exe = tmp_path / "yt-dlp.exe"
+    exe.write_bytes(b"MZ-fake")
+    monkeypatch.setitem(tools.PINNED, "yt-dlp", tools.Pinned(
+        exe.as_uri(), hashlib.sha256(b"MZ-fake").hexdigest(), 7, "yt-dlp.exe"))
+    assert tools.download_tool("yt-dlp") == tmp_path / "bin" / "yt-dlp.exe"
+    assert (tmp_path / "bin" / "yt-dlp.exe").read_bytes() == b"MZ-fake"
+
+
+def test_ytdlp_is_pinned():
+    pin = tools.PINNED["yt-dlp"]
+    assert pin.url.endswith("/2026.11.23/yt-dlp.exe") and pin.size == 23627865
+    assert pin.sha256 == "622ed48023cac1daa52a3bf3a6ac38f03514de214b5f0fa069389fd0f6d17e5c"
+
+
+def test_update_ytdlp_runs_at_most_daily(tmp_path, monkeypatch):
+    monkeypatch.setattr(tools, "BIN_DIR", tmp_path)
+    (tmp_path / "yt-dlp.exe").write_bytes(b"x")
+    monkeypatch.setattr(tools.shutil, "which", lambda n: None)
+    calls = []
+
+    def fake_run(cmd, **kw):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, "Updated yt-dlp to stable@2026.12.01", "")
+
+    monkeypatch.setattr(tools.subprocess, "run", fake_run)
+    assert tools.update_ytdlp() is True
+    assert tools.update_ytdlp() is False  # stamped: not again within 24 h
+    assert len(calls) == 1 and calls[0][1:] == ["-U"]
+
+
+def test_update_ytdlp_failure_is_quiet(tmp_path, monkeypatch):
+    monkeypatch.setattr(tools, "BIN_DIR", tmp_path)
+    (tmp_path / "yt-dlp.exe").write_bytes(b"x")
+    monkeypatch.setattr(tools.shutil, "which", lambda n: None)
+
+    def offline(*a, **k):
+        raise OSError("offline")
+
+    monkeypatch.setattr(tools.subprocess, "run", offline)
+    assert tools.update_ytdlp() is False
