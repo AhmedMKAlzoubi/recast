@@ -35,6 +35,7 @@ From a local checkout: `.\install.ps1 -Source C:\path\to\convertr`
 | Audio (MP3, WAV, FLAC, OGG, M4A, AAC, OPUS) | other audio formats |
 | GIF | MP4, WEBM |
 | Archives (ZIP, TAR, TAR.GZ, TAR.XZ) | each other |
+| Links to posted videos (YouTube, Instagram, TikTok, ...) | MP3, M4A, Opus, MP4, the original video, a Markdown transcript |
 
 ## Datasheets to Markdown
 
@@ -49,21 +50,40 @@ From a local checkout: `.\install.ps1 -Source C:\path\to\convertr`
 - **Word, keep layout** uses Microsoft Word's own PDF conversion. The pages look like the original, but on dense two-column pages Word can scramble the reading order, and it rebuilds diagrams as shapes.
 - **Word, clean structure** uses Docling (the same reading as the Markdown) and Pandoc. You get the right reading order, real Word tables with merged cells and grid lines, and figures placed inline next to their captions. It drops the original look (fonts, columns, page breaks), the repeated headers and footers, and the page-corner logos. With **Verify tables** on, doubtful tables get the same warning line as in the Markdown.
 
+## Links to posted videos
+
+Drag a link from your browser onto the circle, or copy it and press **Ctrl+V** while Recast is in front. Recast looks it up first and shows the title, or how many videos a playlist has. Then pick a petal:
+
+- **MP3**, **M4A**, **Opus**: the audio, tagged with the title, the uploader and the thumbnail as cover art.
+- **MP4**: video that plays everywhere (H.264 and AAC).
+- **Original**: the best quality the site has, as it serves it (often WebM, up to 4K).
+- **Transcript**: the video's subtitles as Markdown, a paragraph about every minute with its time. It only shows when the video has subtitles or captions.
+
+The gear card has three options for links:
+
+- **From – To**: download only part, like `1:20-3:45`. It applies to every video in a playlist, and to transcripts.
+- **Sign in with**: only for posts that need you signed in (some Instagram and TikTok posts). Choose Firefox, Chrome, Edge, Brave, or a cookies.txt file. Recast never stores your sign-in. On Windows, Chrome and Edge often keep theirs locked; Firefox or a cookies.txt file works when they don't.
+- **Save to**: where downloads go. The default is `Downloads\Recast`. A playlist gets its own folder.
+
+Downloads use [yt-dlp](https://github.com/yt-dlp/yt-dlp). Recast asks once before downloading it (about 24 MB, checksum-checked), then lets it update itself at most once a day, because sites change often. If a site changed and a download fails, Recast updates yt-dlp and tries that link once more.
+
+Copy-protected services (Netflix, Spotify and the like) and streams that are still live aren't supported. What you download is your responsibility; check each site's terms.
+
 ## Use it from Claude
 
 Recast comes with `recast-mcp`, a small helper that lets Claude convert files on your PC and read the results. Claude starts it on its own when needed and talks to it through a pipe. It opens no network port, and your files stay on your PC (Claude only reads what it asks for, such as the Markdown text).
 
 - **Claude Desktop:** the installer offers to set it up. Restart Claude Desktop afterwards.
-- **Claude Code:** run `claude mcp add recast -- "%USERPROFILE%\.localin
-ecast-mcp.exe"` once.
+- **Claude Code:** run `claude mcp add recast -- "%USERPROFILE%\.local\bin\recast-mcp.exe"` once.
 
-Claude then has three tools:
+Claude then has four tools:
 
 - `list_targets`: what a file or folder can become.
 - `convert`: convert files or folders. It follows the same rules as the window: output next to the originals, nothing overwritten. You can pass a page range, table checks, images, or a token budget to split long Markdown.
 - `read_markdown`: read a converted Markdown file, or only some pages of it, so a long datasheet can be read a few pages at a time.
+- `download`: save posted videos from links as MP3, M4A, Opus, MP4, the original, or a transcript. It uses the folder and sign-in chosen in the window.
 
-If a conversion needs FFmpeg or Pandoc and they aren't downloaded yet, convert one such file in the window first. Downloads are never started from Claude.
+If a conversion needs FFmpeg, Pandoc or yt-dlp and they aren't downloaded yet, convert one such file (or download one link) in the window first. Tool downloads are never started from Claude.
 
 ## Good to know
 
