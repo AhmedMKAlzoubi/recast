@@ -4,7 +4,7 @@ import pytest
 
 from recast.paths import Job
 from recast.registry import Options, Route, register_finalizer
-from recast.runner import run, write_logs
+from recast.runner import run
 
 from . import _conv_helpers as h
 
@@ -58,17 +58,6 @@ def test_events_reported(tmp_path):
     events = []
     run([job(tmp_path, "a", b"x")], Options(), on_event=events.append)
     assert [e.status for e in events] == ["started", "done"]
-
-
-def test_warnings_collected_and_logged(tmp_path):
-    r = run([job(tmp_path, "w", b"warn")], Options())
-    assert r.warnings[0][1] == "looked odd"
-    logs = write_logs(r, [])
-    assert logs == [tmp_path / "out" / "recast-log.txt"] and "looked odd" in logs[0].read_text("utf-8")
-
-
-def test_no_log_when_clean(tmp_path):
-    assert write_logs(run([job(tmp_path, "a", b"x")], Options()), []) == []
 
 
 def test_finalizer_runs_on_lane_thread(tmp_path, clean_registry):
@@ -145,3 +134,8 @@ def test_link_sources_skip_the_empty_file_check(tmp_path):
     j = Job((Link("https://y/1"),), tmp_path / "out" / "x.out", Route("link", "out", _write_dst, "net"), tmp_path / "out")
     r = run([j], Options())
     assert len(r.done) == 1 and (tmp_path / "out" / "x.out").read_text("utf-8") == "ok"
+
+
+def test_warnings_collected(tmp_path):
+    r = run([job(tmp_path, "w", b"warn")], Options())
+    assert r.warnings[0][1] == "looked odd" and not list(tmp_path.rglob("recast-log.txt"))

@@ -7,7 +7,6 @@ from collections import defaultdict
 from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, ThreadPoolExecutor, wait
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass, field
-from datetime import datetime
 from pathlib import Path
 from typing import Callable, Literal, Sequence
 from uuid import uuid4
@@ -172,22 +171,3 @@ def run(
     for t in threads:
         t.join()
     return report
-
-
-def write_logs(report: Report, skipped: Sequence[Path]) -> list[Path]:
-    lines: dict[Path, list[str]] = defaultdict(list)
-    for job, reason in report.failed:
-        lines[job.out_root].append(f"FAILED   {job.sources[0]} — {reason}")
-    for job, msg in report.warnings:
-        lines[job.out_root].append(f"WARNING  {job.sources[0]} — {msg}")
-    for root in lines:
-        source_dir = root.parent / root.name.removesuffix("_converted") if root.name.endswith("_converted") else root
-        lines[root] += [f"SKIPPED  {p}" for p in skipped if p.is_relative_to(source_dir)]
-    written = []
-    for root, body in lines.items():
-        log = root / "recast-log.txt"
-        root.mkdir(parents=True, exist_ok=True)
-        with log.open("a", encoding="utf-8") as f:
-            f.write(f"Recast — {datetime.now():%Y-%m-%d %H:%M}\n" + "\n".join(body) + "\n\n")
-        written.append(log)
-    return written

@@ -92,7 +92,7 @@ If a conversion needs FFmpeg, Pandoc or yt-dlp and they aren't downloaded yet, c
 - Word, PowerPoint and Excel conversions use Microsoft Office when it is installed (best layout fidelity), otherwise LibreOffice. Word and Excel run as the app's own hidden copy and never touch documents you have open. PowerPoint only allows one copy, so slides are converted in your PowerPoint if it is open; the app never closes it or your decks.
 - Excel can stall exporting to PDF when the default printer is an offline network printer. Recast stops it after 5 minutes, reports that file, and fails the batch's other Excel files straight away instead of waiting again. Setting **Microsoft Print to PDF** as the default printer avoids it.
 - Long PDFs show progress page by page, with an estimate of the time left.
-- One file failing never stops a batch. Problems are listed at the end and written to `recast-log.txt`.
+- One file failing never stops a batch. Problems are listed at the end, in the window.
 - Light and dark themes follow Windows. The gear on the flower's edge has a theme choice.
 - "Convert with Recast" in the right-click menu (the installer asks) sends files and folders to the open window. Selecting 20 files gives one window, not 20.
 

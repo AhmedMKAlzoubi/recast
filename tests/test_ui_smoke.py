@@ -397,3 +397,67 @@ def test_mixed_drop_keeps_links_after_adding_files(settings, fake_lookup, tmp_pa
     assert set(w.group_exts()) == {"link", "png"}
     w.clear()
     assert w.links == [] and w.page() == "empty"
+
+
+# ---------- after the first real use ----------
+def _finish_with_problem(w, tmp_path, warnings=1):
+    from PySide6.QtCore import QThread
+
+    from recast.paths import Job
+    from recast.registry import Route
+    from recast.runner import Report
+
+    md = tmp_path / "DS.md"
+    md.write_text("x" * 400000, "utf-8")
+    j = Job((tmp_path / "DS.pdf",), md, Route("pdf", "md", None, "docling"), tmp_path)
+    w.thread, w.skipped, w.dropped = QThread(w), [], []
+    w._on_done(Report(done=[j], warnings=[(j, f"table on page {i} may be wrong") for i in range(warnings)],
+                      outputs={md: [md]}))
+
+
+def test_done_page_fits_tokens_and_problems(settings, tmp_path, qapp):
+    from PySide6.QtWidgets import QApplication
+
+    from recast.ui.main_window import MainWindow
+
+    w = MainWindow(settings)
+    w.show()
+    _finish_with_problem(w, tmp_path)
+    QApplication.processEvents()
+    lay = w.pages["done"].layout()
+    for i in range(lay.count()):
+        wd = lay.itemAt(i).widget()
+        if wd is not None and wd.isVisible():
+            assert wd.height() >= wd.sizeHint().height(), (wd.text() if hasattr(wd, "text") else wd)
+
+
+def test_no_log_file_and_long_problem_lists_say_how_many_more(settings, tmp_path):
+    from recast.ui.main_window import MainWindow
+
+    w = MainWindow(settings)
+    _finish_with_problem(w, tmp_path, warnings=205)
+    assert not list(tmp_path.rglob("recast-log.txt"))
+    assert w.problems.note.text() == "and 5 more"
+
+
+def test_one_progress_bar_only(settings):
+    from PySide6.QtWidgets import QProgressBar
+
+    from recast.ui.main_window import MainWindow
+
+    assert MainWindow(settings).findChildren(QProgressBar) == []
+
+
+def test_empty_circle_offers_links(settings, fake_lookup, qapp):
+    from PySide6.QtWidgets import QApplication, QLabel, QPushButton
+
+    from recast.ui.main_window import MainWindow
+
+    w = MainWindow(settings)
+    page = w.pages["empty"]
+    assert {"Drop files", "folders or links too"} <= {lab.text() for lab in page.findChildren(QLabel)}
+    [paste] = [b for b in page.findChildren(QPushButton) if b.text() == "Paste a link"]
+    QApplication.clipboard().setText("https://y/a")
+    paste.click()
+    wait_for(w.links_ready, 5000)
+    assert [lk.url for lk in w.links] == ["https://y/a"]

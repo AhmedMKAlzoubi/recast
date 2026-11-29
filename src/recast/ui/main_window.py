@@ -13,7 +13,7 @@ from pathlib import Path
 from PySide6.QtCore import QPoint, QPointF, QRect, QSettings, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QApplication, QFileDialog, QHBoxLayout, QLabel, QMessageBox, QProgressBar, QProgressDialog, QPushButton,
+    QApplication, QFileDialog, QHBoxLayout, QLabel, QMessageBox, QProgressDialog, QPushButton,
     QStackedWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
@@ -41,7 +41,7 @@ LINK_NAMES = {"mp3": "MP3 audio", "m4a": "M4A audio (AAC)", "opus": "Opus audio"
               "original": "Original quality, as the site serves it", "md": "Transcript (Markdown)"}
 DOCLING_SOURCES = {"pdf", "pptx", "png", "jpg", "tiff", "bmp", "webp"}
 RIM = [("gear", "Options", -58), ("minimize", "Minimize", -42), ("close", "Close", -26)]  # degrees on the rim
-CENTER = QRect(SIZE // 2 - 84, SIZE // 2 - 78, 168, 156)  # the controls inside the circle
+CENTER = QRect(SIZE // 2 - 84, SIZE // 2 - 86, 168, 172)  # the controls inside the circle
 
 
 def target_label(src: str, target: str) -> str:
@@ -229,11 +229,15 @@ class MainWindow(QWidget):
         self.drop_icon = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
         lay.addWidget(self.drop_icon)
         lay.addWidget(_label("Drop files", "title"))
-        lay.addWidget(_label("or folders", "muted"))
+        lay.addWidget(_label("folders or links too", "muted"))
         browse = _button("Browse…", link=True)
         browse.clicked.connect(self._pick_files)
         lay.addSpacing(4)
         self._centered(lay, browse)
+        paste = _button("Paste a link", link=True)
+        paste.setToolTip("A YouTube, Instagram, TikTok… link from the clipboard (or press Ctrl+V)")
+        paste.clicked.connect(self.paste)
+        self._centered(lay, paste)
         self._end(lay)
 
     def _build_dropped(self) -> None:
@@ -275,11 +279,6 @@ class MainWindow(QWidget):
         self.now_label = _label("", "small")
         self.now_label.setFixedWidth(150)
         lay.addWidget(self.now_label, 0, Qt.AlignmentFlag.AlignHCenter)
-        self.load_bar = QProgressBar(textVisible=False, objectName="loadBar")
-        self.load_bar.setRange(0, 1000)
-        self.load_bar.setFixedWidth(96)
-        self.load_bar.setToolTip("The first run also downloads Docling's models, which takes a few minutes.")
-        self._centered(lay, self.load_bar)
         self.cancel_btn = _button("Cancel", link=True)
         self.cancel_btn.clicked.connect(self.cancel)
         lay.addSpacing(2)
@@ -706,10 +705,6 @@ class MainWindow(QWidget):
         done, total = p.counts
         self.count_label.setText(f"{done}<span style='font-size:11pt; font-weight:400; "
                                  f"color:{self.tokens['muted']}'> of {total}</span>")
-        loading = p.loading_models()
-        self.load_bar.setVisible(loading is not None)
-        if loading is not None:
-            self.load_bar.setValue(int(1000 * loading))
         started = bool(p.running or p.finished)
         self.eta_label.setText(p.eta_text() if started else _elapsed(p.elapsed()))
         now = p.now_text()
@@ -722,12 +717,12 @@ class MainWindow(QWidget):
         self.progress.on_event(ev)
         self._refresh_progress()
 
-    def _on_done(self, report, logs) -> None:
+    def _on_done(self, report) -> None:
         self.timer.stop()
         self.thread.quit()
         self.thread.wait()
         self.thread, self.worker = None, None
-        self.report, self.logs = report, logs
+        self.report = report
         n = len(report.done)
         self.done_title.setText(f"{n} converted" + (f" · {len(report.cancelled)} cancelled" if report.cancelled else ""))
         mds = [p for outs in report.outputs.values() for p in outs if p.suffix == ".md" and p.is_file()]
@@ -748,7 +743,7 @@ class MainWindow(QWidget):
             parts.append(f"{len(self.dropped) + len(self.skipped)} skipped")
         self.problems_btn.setText(" · ".join(parts) + " ›" if parts else "")
         self.problems_btn.setVisible(bool(parts))
-        self.problems.fill(issues, f"Details in {logs[0].name}" if logs else "")
+        self.problems.fill(issues, f"and {len(issues) - 200} more" if len(issues) > 200 else "")
         self.open_btn.setEnabled(bool(report.done))
         self._forget()
         self._show("done")

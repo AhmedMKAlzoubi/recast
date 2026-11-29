@@ -6,12 +6,12 @@ import threading
 from PySide6.QtCore import QObject, Signal, Slot
 
 from ..registry import Options
-from ..runner import run, write_logs
+from ..runner import run
 
 
 class RunWorker(QObject):
     event = Signal(object)  # runner.Event
-    done = Signal(object, object)  # runner.Report, list[Path] of written logs
+    done = Signal(object)  # runner.Report
 
     def __init__(self, jobs, opts: Options, skipped):
         super().__init__()
@@ -21,5 +21,4 @@ class RunWorker(QObject):
     @Slot()
     def run(self) -> None:
         report = run(self.jobs, self.opts, on_event=self.event.emit, cancel=self.cancel)
-        logs = write_logs(report, self.skipped)
-        self.done.emit(report, logs)
+        self.done.emit(report)
