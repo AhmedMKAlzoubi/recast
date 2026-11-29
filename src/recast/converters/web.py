@@ -79,7 +79,7 @@ def _base(dst: Path, opts: Options, ffmpeg: bool = True) -> list[str]:
 
 
 def _info(url: str, opts: Options) -> dict:
-    return json.loads(_run([*links.ytdlp_cmd(), "-J", "--no-playlist", "--no-warnings", *cookie_args(opts.cookies), url]))
+    return json.loads(_run([*links.ytdlp_cmd(), "-J", "--no-playlist", "--no-warnings", *cookie_args(opts.cookies), "--", url]))
 
 
 def _media(url: str, target: str, dst: Path, opts: Options) -> list[str]:
@@ -88,7 +88,7 @@ def _media(url: str, target: str, dst: Path, opts: Options) -> list[str]:
                                    for f in _info(url, opts).get("formats") or []):
         warnings.append(NO_H264)
     clip = ["--download-sections", f"*{opts.clip[0]}-{opts.clip[1]}", "--force-keyframes-at-cuts"] if opts.clip else []
-    _run([*_base(dst, opts), *ARGS[target], *clip, url])
+    _run([*_base(dst, opts), *ARGS[target], *clip, "--", url])  # "--": a url is never read as an option
     return warnings
 
 
@@ -99,7 +99,7 @@ def _transcript(url: str, dst: Path, opts: Options) -> list[str]:
         raise RuntimeError(NO_SUBS)
     kind, lang = track
     _run([*_base(dst, opts, ffmpeg=False), "--skip-download", "--write-subs" if kind == "subs" else "--write-auto-subs",
-          "--sub-langs", lang, "--sub-format", "vtt", url])
+          "--sub-langs", lang, "--sub-format", "vtt", "--", url])
     vtt = next(iter(dst.parent.glob(glob.escape(dst.stem) + "*.vtt")), None)
     if vtt is None:
         raise RuntimeError(NO_SUBS)

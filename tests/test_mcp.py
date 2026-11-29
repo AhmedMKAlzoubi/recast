@@ -167,3 +167,9 @@ def test_download_bad_format_clip_and_lookup(fake_ytdlp, have_tools, tmp_path):
     fake_ytdlp(fail="ERROR: Private video")
     r = mcp_server.download(["https://y/p"], "mp3", folder=str(tmp_path))
     assert r["failed"] == [{"source": "https://y/p", "reason": "Private video"}]
+
+
+def test_download_rejects_non_web_links(fake_ytdlp, have_tools, tmp_path):
+    log = fake_ytdlp(info={"title": "x"})
+    r = mcp_server.download(["--exec=calc"], "mp3", folder=str(tmp_path))
+    assert r["failed"] == [{"source": "--exec=calc", "reason": "not a web link: --exec=calc"}] and not log()

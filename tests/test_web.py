@@ -110,3 +110,12 @@ def test_cancel_kills_download(fake_ytdlp, tmp_path):
     rep = run(plan_links([Link("u", title="x")], "mp3", tmp_path, set()), Options(), on_event, cancel)
     assert time.monotonic() - t0 < 5 and len(rep.cancelled) == 1 and not rep.failed
     assert list(tmp_path.iterdir()) == []
+
+
+def test_urls_never_read_as_options(fake_ytdlp, tmp_path):
+    # a hostile playlist could list "--exec=..." as an item's url
+    log = fake_ytdlp(info={"title": "x", "formats": [{"vcodec": "vp9", "acodec": "opus"}],
+                           "subtitles": {"en": [{}]}}, vtt="WEBVTT\n")
+    for target in ("mp3", "mp4", "md"):
+        run(plan_links([Link("--exec=calc", title=target)], target, tmp_path, set()), Options())
+    assert log() and all(a[-2:] == ["--", "--exec=calc"] for a in log())

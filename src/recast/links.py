@@ -179,9 +179,11 @@ def friendly(stderr: str, cookies: str) -> str:
 
 def lookup(url: str, cookies: str = "") -> list[Link]:
     """What a link is: one Link, or one per playlist item. Raises LookupError with a message for people."""
+    if not url.lower().startswith(("http://", "https://")):
+        raise LookupError(f"not a web link: {url}")
     try:
         r = subprocess.run([*ytdlp_cmd(), "-J", "--flat-playlist", "--no-playlist", "--no-warnings",
-                            *cookie_args(cookies), url], capture_output=True, text=True, encoding="utf-8",
+                            *cookie_args(cookies), "--", url], capture_output=True, text=True, encoding="utf-8",
                            errors="replace", timeout=120, creationflags=NO_WINDOW)
     except subprocess.TimeoutExpired:
         raise LookupError("the site took too long to answer") from None

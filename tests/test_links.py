@@ -149,3 +149,11 @@ def test_plan_links_names_and_playlist_folder(tmp_path):
     assert all(j.out_root == tmp_path and j.route.lane == "net" for j in jobs)
     assert plan_links([Link("u", title="x")], "original", tmp_path, set())[0].dst.name == "x.original"
     assert plan_links([Link("u", title="x")], "md", tmp_path, set())[0].route.needs == ("yt-dlp",)
+
+
+def test_lookup_rejects_non_web_links_and_ends_options(fake_ytdlp):
+    log = fake_ytdlp(info={"_type": "playlist", "title": "P", "entries": [{"url": "https://y/a"}]})
+    with pytest.raises(LookupError, match="not a web link"):
+        lookup("--exec=calc")
+    lookup("https://y/list")
+    assert log()[-1][-2:] == ["--", "https://y/list"]  # whatever the url says, yt-dlp reads it as a url
