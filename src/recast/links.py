@@ -2,11 +2,21 @@
 from __future__ import annotations
 
 import html
+import json
 import re
+import subprocess
 from dataclasses import dataclass
-from typing import Literal, Sequence
+from pathlib import Path
+from typing import TYPE_CHECKING, Literal, Sequence
+
+if TYPE_CHECKING:
+    from .paths import Job
 
 LINK_TARGETS = ("mp3", "m4a", "opus", "mp4", "original", "md")
+BROWSERS = ("firefox", "chrome", "edge", "brave")
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+SIGNIN = "This post needs you signed in: choose a browser in the gear card"
+NO_MEDIA = "no video or audio in this post"
 
 
 @dataclass(frozen=True)
@@ -136,3 +146,74 @@ def link_targets(links: Sequence[Link]) -> list[str]:
     if links and all(lk.audio_only for lk in links):
         drop.add("mp4")
     return [t for t in LINK_TARGETS if t not in drop]
+
+
+def ytdlp_cmd() -> list[str]:
+    """How to start yt-dlp. Tests replace this one function with a fake."""
+    from .tools import find_tool
+
+    exe = find_tool("yt-dlp")
+    if exe is None:
+        raise FileNotFoundError("yt-dlp")
+    return [str(exe)]
+
+
+def cookie_args(cookies: str) -> list[str]:
+    """'' = no sign-in; a browser name = read its sign-in; anything else = a cookies.txt file. Recast stores none."""
+    if not cookies:
+        return []
+    return ["--cookies-from-browser", cookies] if cookies in BROWSERS else ["--cookies", cookies]
+
+
+def friendly(stderr: str, cookies: str) -> str:
+    kind = classify(stderr)
+    if kind == "signin":
+        return SIGNIN
+    if kind == "cookies":
+        who = cookies.capitalize() if cookies in BROWSERS else "the cookies file"
+        return f"Couldn't read {who}'s sign-in: try Firefox or a cookies.txt file"
+    lines = [ln.strip() for ln in stderr.splitlines() if ln.strip()]
+    err = [ln.split("ERROR:", 1)[1].strip() for ln in lines if "ERROR:" in ln]
+    return err[-1] if err else (lines[-1] if lines else "yt-dlp failed")
+
+
+def lookup(url: str, cookies: str = "") -> list[Link]:
+    """What a link is: one Link, or one per playlist item. Raises LookupError with a message for people."""
+    try:
+        r = subprocess.run([*ytdlp_cmd(), "-J", "--flat-playlist", "--no-playlist", "--no-warnings",
+                            *cookie_args(cookies), url], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=120, creationflags=NO_WINDOW)
+    except subprocess.TimeoutExpired:
+        raise LookupError("the site took too long to answer") from None
+    if r.returncode != 0:
+        raise LookupError(friendly(r.stderr, cookies))
+    info = json.loads(r.stdout)
+    if info.get("_type") == "playlist":
+        return [Link(e.get("url") or e.get("webpage_url") or "", e.get("title") or "", duration=e.get("duration"),
+                     playlist=info.get("title") or "") for e in info.get("entries") or [] if e]
+    formats = info.get("formats")
+    if formats is not None and not info.get("url") and             all(f.get("vcodec") == "none" and f.get("acodec") == "none" for f in formats):
+        raise LookupError(NO_MEDIA)  # also true for an empty list: a photo post
+    return [Link(info.get("webpage_url") or url, info.get("title") or "", info.get("uploader") or info.get("channel") or "",
+                 info.get("duration"), has_subs=pick_track(info) is not None,
+                 audio_only=bool(formats) and all(f.get("vcodec") == "none" for f in formats),
+                 language=info.get("language") or "")]
+
+
+def plan_links(links: Sequence[Link], target: str, folder: Path, taken: set[Path]) -> list["Job"]:
+    """One job per link: <folder>/[<playlist>/]<title>.<target>, never overwriting."""
+    from .paths import Job, unique_path
+    from .registry import route
+
+    r = route("link", target)
+    jobs = []
+    for lk in links:
+        where = folder / safe_name(lk.playlist) if lk.playlist else folder
+        jobs.append(Job((lk,), unique_path(where / f"{safe_name(lk.title or lk.url)}.{target}", taken), r, folder))
+    return jobs
+
+
+def default_folder() -> Path:
+    from PySide6.QtCore import QStandardPaths
+
+    return Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)) / "Recast"

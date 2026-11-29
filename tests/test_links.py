@@ -1,8 +1,10 @@
 import pytest
 
 from recast.links import (
-    LINK_TARGETS, Link, classify, link_targets, links_in, parse_clip, pick_track, safe_name, vtt_to_markdown,
+    LINK_TARGETS, Link, classify, friendly, link_targets, links_in, lookup, parse_clip, pick_track, plan_links,
+    safe_name, vtt_to_markdown,
 )
+from recast.registry import load_all
 
 
 def test_links_in_dedupes_and_ignores_text():
@@ -86,3 +88,64 @@ def test_link_targets_hide_what_cannot_apply():
 def test_link_name_and_str():
     assert Link("https://y/1").name == "https://y/1" and Link("u", title="T").name == "T"
     assert str(Link("https://y/1", title="T")) == "https://y/1"
+
+
+def test_lookup_single_video(fake_ytdlp):
+    fake_ytdlp(info={"title": "Song", "uploader": "Band", "duration": 200, "language": "en",
+                     "subtitles": {}, "automatic_captions": {"en": [{}]},
+                     "formats": [{"vcodec": "avc1", "acodec": "mp4a"}]})
+    [lk] = lookup("https://youtu.be/x")
+    assert (lk.title, lk.uploader, lk.duration, lk.has_subs, lk.audio_only, lk.playlist) == \
+        ("Song", "Band", 200, True, False, "")
+
+
+def test_lookup_playlist_expands_flat(fake_ytdlp):
+    fake_ytdlp(info={"_type": "playlist", "title": "Mix", "entries": [
+        {"url": "https://youtu.be/a", "title": "A"}, {"url": "https://youtu.be/b", "title": "B"}]})
+    got = lookup("https://youtube.com/playlist?list=1")
+    assert [(lk.url, lk.playlist) for lk in got] == [("https://youtu.be/a", "Mix"), ("https://youtu.be/b", "Mix")]
+
+
+def test_lookup_audio_only_and_no_media(fake_ytdlp):
+    fake_ytdlp(info={"title": "t", "formats": [{"vcodec": "none", "acodec": "opus"}]})
+    assert lookup("https://soundcloud.com/x")[0].audio_only
+    fake_ytdlp(info={"title": "photo", "formats": []})
+    with pytest.raises(LookupError, match="no video or audio in this post"):
+        lookup("https://instagram.com/p/x")
+
+
+def test_lookup_never_expands_watch_links(fake_ytdlp):
+    log = fake_ytdlp(info={"title": "t", "formats": [{"vcodec": "avc1", "acodec": "mp4a"}]})
+    lookup("https://www.youtube.com/watch?v=x&list=y")
+    assert {"-J", "--flat-playlist", "--no-playlist"} <= set(log()[-1])
+
+
+def test_lookup_signin_message(fake_ytdlp):
+    fake_ytdlp(fail="ERROR: [instagram] x: login required")
+    with pytest.raises(LookupError, match="This post needs you signed in: choose a browser in the gear card"):
+        lookup("https://instagram.com/reel/x")
+
+
+def test_lookup_passes_cookies(fake_ytdlp, tmp_path):
+    log = fake_ytdlp(info={"title": "t"})
+    lookup("https://x/1", "firefox")
+    assert log()[-1][log()[-1].index("--cookies-from-browser") + 1] == "firefox"
+    lookup("https://x/1", str(tmp_path / "cookies.txt"))
+    assert log()[-1][log()[-1].index("--cookies") + 1] == str(tmp_path / "cookies.txt")
+
+
+def test_friendly_messages():
+    assert friendly("ERROR: Could not copy Chrome cookie database", "chrome") == \
+        "Couldn't read Chrome's sign-in: try Firefox or a cookies.txt file"
+    assert friendly("WARNING: x\nERROR: [youtube] abc: Video unavailable\n", "") == "[youtube] abc: Video unavailable"
+
+
+def test_plan_links_names_and_playlist_folder(tmp_path):
+    load_all()
+    jobs = plan_links([Link("u1", title="A/B"), Link("u2", title="Song", playlist="Mix"),
+                       Link("u3", title="Song", playlist="Mix")], "mp3", tmp_path, set())
+    assert [j.dst for j in jobs] == [tmp_path / "A B.mp3", tmp_path / "Mix" / "Song.mp3",
+                                     tmp_path / "Mix" / "Song (1).mp3"]
+    assert all(j.out_root == tmp_path and j.route.lane == "net" for j in jobs)
+    assert plan_links([Link("u", title="x")], "original", tmp_path, set())[0].dst.name == "x.original"
+    assert plan_links([Link("u", title="x")], "md", tmp_path, set())[0].route.needs == ("yt-dlp",)

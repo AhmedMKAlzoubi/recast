@@ -40,7 +40,7 @@ def _temp_dir(job: Job, token: str) -> Path:
 def _execute(job: Job, opts: Options, hook=None, token: str | None = None) -> tuple[list[str], list[Path]]:
     """Convert into a private temp folder, then move results next to the real destination."""
     set_progress_hook(hook)
-    empty = [s.name for s in job.sources if s.stat().st_size == 0]
+    empty = [s.name for s in job.sources if isinstance(s, Path) and s.stat().st_size == 0]  # a Link isn't a file
     if empty:
         raise ValueError(f"empty file (0 bytes): {', '.join(empty)}")
     job.dst.parent.mkdir(parents=True, exist_ok=True)

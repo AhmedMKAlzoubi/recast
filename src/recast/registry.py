@@ -16,6 +16,8 @@ class Options:
     combine_images: bool = False
     pages: tuple[int, int] | None = None  # PDFs: first and last page, 1-based; None = all
     split_tokens: int = 0  # Markdown: split into parts under this many (estimated) tokens; 0 = never
+    cookies: str = ""  # links: "" = no sign-in, a browser name, or a cookies.txt path (see links.cookie_args)
+    clip: tuple[float, float] | None = None  # links: only this part, in seconds
 
 
 Converter = Callable[[tuple[Path, ...], Path, Options], list[str]]
@@ -37,11 +39,12 @@ LANES: dict[str, int] = {
     "ffmpeg": 2,
     "office": 1,
     "docling": 1,
+    "net": 3,  # links: downloads at once
 }
 
 IMAGE_EXTS = ("jpg", "png", "webp", "bmp", "tiff", "gif", "ico", "avif", "heic")
 
-CONVERTER_MODULES: tuple[str, ...] = ("images", "archives", "sheets", "media", "office", "pandoc", "pdf_md")
+CONVERTER_MODULES: tuple[str, ...] = ("images", "archives", "sheets", "media", "office", "pandoc", "pdf_md", "web")
 
 _ALIASES = {"jpeg": "jpg", "tif": "tiff", "htm": "html", "tgz": "tar.gz", "markdown": "md"}
 _COMPOUND = ("tar.gz", "tar.xz")

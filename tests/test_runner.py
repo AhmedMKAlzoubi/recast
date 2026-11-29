@@ -132,3 +132,16 @@ def test_a_failing_event_callback_never_fails_jobs(tmp_path):
     jobs = [job(tmp_path, f"f{i}", b"x", fn=h.thread_job, lane="office") for i in range(3)]
     r = run(jobs, Options(), on_event=boom)
     assert len(r.done) == 3 and r.failed == []
+
+
+def _write_dst(sources, dst, opts):
+    dst.write_text("ok", "utf-8")
+    return []
+
+
+def test_link_sources_skip_the_empty_file_check(tmp_path):
+    from recast.links import Link
+
+    j = Job((Link("https://y/1"),), tmp_path / "out" / "x.out", Route("link", "out", _write_dst, "net"), tmp_path / "out")
+    r = run([j], Options())
+    assert len(r.done) == 1 and (tmp_path / "out" / "x.out").read_text("utf-8") == "ok"
