@@ -53,9 +53,10 @@ def test_docx_image_placeholder(tmp_path, pandoc):
 
 def test_docx_save_images(tmp_path, pandoc):
     pandoc.pandoc_convert((make_docx(tmp_path / "a.docx", True),), tmp_path / "a.md", Options(save_images=True))
-    md = (tmp_path / "a.md").read_text("utf-8")
-    assert (tmp_path / "a_images").is_dir() and any((tmp_path / "a_images").rglob("*.png"))
-    assert "a_images/" in md
+    folder = tmp_path / "a"  # one folder: the Markdown and its images travel together
+    md = (folder / "a.md").read_text("utf-8")
+    assert not (tmp_path / "a.md").exists() and any((folder / "images").rglob("*.png"))
+    assert "images/media/" in md and "a_images" not in md  # pandoc may write <img src=...> to keep the size
 
 
 def test_md_to_docx_arabic(tmp_path, pandoc):

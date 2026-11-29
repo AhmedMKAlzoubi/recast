@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 from .. import links, tools
 from ..links import Link, link_targets, links_in, plan_links
 from ..paths import plan_jobs, scan
+from ..split import markdown_files
 from ..registry import IMAGE_EXTS, Options, targets_for
 from . import theme
 from .cards import OptionsCard, ProblemsCard
@@ -725,7 +726,7 @@ class MainWindow(QWidget):
         self.report = report
         n = len(report.done)
         self.done_title.setText(f"{n} converted" + (f" · {len(report.cancelled)} cancelled" if report.cancelled else ""))
-        mds = [p for outs in report.outputs.values() for p in outs if p.suffix == ".md" and p.is_file()]
+        mds = markdown_files([p for outs in report.outputs.values() for p in outs])
         tok = sum(p.stat().st_size for p in mds) // 4  # bytes ~ characters: the same rough estimate as before
         parts = sum(1 for p in mds if " (part " in p.name)
         self.token_line.setText(f"Markdown ≈ {_k(tok)} tokens" + (f" · {parts} parts" if parts else ""))

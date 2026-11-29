@@ -172,7 +172,11 @@ def to_markdown(srcs: tuple[Path, ...], dst: Path, opts: Options) -> list[str]:
     src = srcs[0]
     doc = convert_document(src, opts.save_images, opts.pages)
     flagged, warnings = _check_tables(doc, src, opts)
-    images_dir = dst.parent / f"{dst.stem}_images" if opts.save_images else None
+    images_dir = None
+    if opts.save_images:  # one folder, <name>/<name>.md + images/, so the links survive renames and moves
+        dst = dst.parent / dst.stem / dst.name
+        dst.parent.mkdir()
+        images_dir = dst.parent / "images"
     md = render_markdown(doc, opts, flagged, images_dir)
     if opts.split_tokens and estimate_tokens(md) > opts.split_tokens:
         write_parts(dst, split_markdown(md, opts.split_tokens))  # the parts replace the single file

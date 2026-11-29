@@ -90,8 +90,10 @@ def test_save_images(tmp_path):
 
     out = tmp_path / "XC-42 data sheet.md"  # spaces in the name, like most real datasheets
     to_markdown((FIX / "synthetic_datasheet.pdf",), out, Options(save_images=True))
-    assert (tmp_path / "XC-42 data sheet_images" / "fig-1.png").exists()
-    assert f"![{ANSWERS['figure_caption']}](<XC-42 data sheet_images/fig-1.png>)" in out.read_text("utf-8")
+    folder = tmp_path / "XC-42 data sheet"  # one folder: the Markdown and its images travel together
+    assert not out.exists() and (folder / "images" / "fig-1.png").exists()
+    md = (folder / "XC-42 data sheet.md").read_text("utf-8")
+    assert f"![{ANSWERS['figure_caption']}](<images/fig-1.png>)" in md
 
 
 @pytest.mark.slow

@@ -9,6 +9,17 @@ HEADING_ZONE = 0.8  # past this share of a part's budget, cut early at a page th
 _MARKER = re.compile(r"^<!-- page \d+ -->$", re.M)
 
 
+def markdown_files(paths) -> list[Path]:
+    """The Markdown among a job's outputs, including inside an output folder (Markdown saved with its images)."""
+    found: list[Path] = []
+    for p in paths:
+        if p.is_dir():
+            found += sorted(p.rglob("*.md"))
+        elif p.suffix.lower() == ".md" and p.is_file():
+            found.append(p)
+    return found
+
+
 def estimate_tokens(text: str) -> int:
     return len(text) // CHARS_PER_TOKEN
 

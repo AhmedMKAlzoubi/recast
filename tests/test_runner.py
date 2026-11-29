@@ -139,3 +139,19 @@ def test_link_sources_skip_the_empty_file_check(tmp_path):
 def test_warnings_collected(tmp_path):
     r = run([job(tmp_path, "w", b"warn")], Options())
     assert r.warnings[0][1] == "looked odd" and not list(tmp_path.rglob("recast-log.txt"))
+
+
+def _md_in_folder(sources, dst, opts):
+    folder = dst.parent / dst.stem
+    (folder / "images").mkdir(parents=True)
+    (folder / dst.name).write_text("![x](<images/fig-1.png>)", "utf-8")
+    (folder / "images" / "fig-1.png").write_bytes(b"png")
+    return []
+
+
+def test_output_folder_lands_whole_and_never_overwrites(tmp_path):
+    (tmp_path / "out" / "a").mkdir(parents=True)  # a folder from an earlier run
+    r = run([job(tmp_path, "a", b"x", fn=_md_in_folder, lane="io")], Options())
+    [folder] = r.outputs[tmp_path / "out" / "a.out"]
+    assert folder == tmp_path / "out" / "a (1)" and (folder / "images" / "fig-1.png").exists()
+    assert (folder / "a.out").read_text("utf-8") == "![x](<images/fig-1.png>)"

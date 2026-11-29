@@ -29,17 +29,20 @@ def _pandoc(args: list[str], cwd: Path) -> None:
 def pandoc_convert(srcs: tuple[Path, ...], dst: Path, opts: Options) -> list[str]:
     src = srcs[0].resolve()
     i, o = ext_of(src), ext_of(dst)
+    out_dir = dst.parent
+    if o == "md" and opts.save_images:  # one folder, <name>/<name>.md + images/, so the links survive moves
+        out_dir = dst.parent / dst.stem
+        out_dir.mkdir()
     args = [str(src), "-f", _FORMAT.get(i, i), "-t", _FORMAT.get(o, o), "-o", dst.name,
             f"--resource-path={src.parent}"]
     if o == "md":
         args.append("--wrap=none")
-        # relative media folder so links in the Markdown stay portable
-        args.append(f"--extract-media={dst.stem}_images" if opts.save_images else f"--lua-filter={_LUA}")
+        args.append("--extract-media=images" if opts.save_images else f"--lua-filter={_LUA}")
     else:
         args.append("--standalone")  # RTF and HTML are fragments without it
         if o == "html":
             args.append(f"--metadata=pagetitle:{src.stem}")
-    _pandoc(args, cwd=dst.parent)
+    _pandoc(args, cwd=out_dir)
     return []
 
 

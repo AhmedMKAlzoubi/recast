@@ -47,3 +47,15 @@ def test_parse_pages(text, want):
 def test_parse_pages_rejects(text):
     with pytest.raises(ValueError):
         parse_pages(text)
+
+
+def test_markdown_files_looks_inside_output_folders(tmp_path):
+    from recast.split import markdown_files
+
+    (tmp_path / "DS").mkdir()
+    (tmp_path / "DS" / "DS.md").write_text("x", "utf-8")
+    (tmp_path / "DS" / "images").mkdir()
+    (tmp_path / "plain.md").write_text("y", "utf-8")
+    (tmp_path / "a.png").write_bytes(b"p")
+    got = markdown_files([tmp_path / "DS", tmp_path / "plain.md", tmp_path / "a.png"])
+    assert got == [tmp_path / "DS" / "DS.md", tmp_path / "plain.md"]

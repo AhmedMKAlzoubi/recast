@@ -15,7 +15,7 @@ from .links import LINK_TARGETS, default_folder, parse_clip, plan_links
 from .paths import Job, plan_jobs, scan
 from .registry import Options, ext_of, load_all, targets_for
 from .runner import Event, Report, run
-from .split import estimate_tokens, parse_pages
+from .split import estimate_tokens, markdown_files, parse_pages
 
 READ_LIMIT_TOKENS = 25_000  # one read_markdown call; a whole datasheet is several times this
 _MARKER = re.compile(r"^<!-- page (\d+) -->$", re.M)
@@ -91,7 +91,7 @@ def _collect(report: Report, result: dict) -> None:
         warnings.setdefault(j.dst, []).append(w)
     for j in report.done:
         outs = report.outputs.get(j.dst, [])
-        mds = [o for o in outs if o.suffix == ".md" and o.is_file()]
+        mds = markdown_files(outs)
         result["converted"].append({
             "source": str(j.sources[0]) if len(j.sources) == 1 else [str(s) for s in j.sources],
             "outputs": [str(o) for o in outs],
