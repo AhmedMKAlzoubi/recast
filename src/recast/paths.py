@@ -35,12 +35,14 @@ def _skip(name: str) -> bool:
     return name.startswith(_SKIP_PREFIXES)
 
 
-def _walk(inputs: Sequence[Path]) -> Iterator[tuple[Path, Path, Path]]:
-    """Yield (file, output dir, output root) for every convertible-looking file."""
+def _walk(inputs: Sequence[Path], dest: Path | None = None) -> Iterator[tuple[Path, Path, Path]]:
+    """Yield (file, output dir, output root) for every convertible-looking file.
+
+    Output goes next to each input, or into `dest` when the user chose a folder."""
     for inp in inputs:
         inp = Path(inp)
         if inp.is_dir():
-            out_root = inp.parent / f"{inp.name}_converted"
+            out_root = (dest or inp.parent) / f"{inp.name}_converted"
             for dirpath, dirnames, filenames in os.walk(inp):
                 dirnames[:] = sorted(d for d in dirnames if not _skip(d) and not d.endswith("_converted"))
                 here = Path(dirpath)
@@ -48,7 +50,7 @@ def _walk(inputs: Sequence[Path]) -> Iterator[tuple[Path, Path, Path]]:
                     if not _skip(name):
                         yield here / name, out_root / here.relative_to(inp), out_root
         elif inp.is_file() and not _skip(inp.name):
-            yield inp, inp.parent, inp.parent
+            yield inp, dest or inp.parent, dest or inp.parent
 
 
 def scan(inputs: Sequence[Path]) -> dict[str, list[Path]]:
@@ -68,10 +70,10 @@ def unique_path(p: Path, taken: set[Path]) -> Path:
     return candidate
 
 
-def plan_jobs(inputs: Sequence[Path], targets: Mapping[str, str], opts: Options) -> Plan:
+def plan_jobs(inputs: Sequence[Path], targets: Mapping[str, str], opts: Options, dest: Path | None = None) -> Plan:
     plan, taken = Plan(), set()
     combined: dict[tuple[Path, Path], list[Path]] = defaultdict(list)
-    for f, out_dir, out_root in _walk(inputs):
+    for f, out_dir, out_root in _walk(inputs, dest):
         src = ext_of(f)
         dst_ext = targets.get(src)
         r = route(src, dst_ext) if dst_ext else None

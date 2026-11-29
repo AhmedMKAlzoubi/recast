@@ -370,7 +370,7 @@ def test_link_options_rows_and_bad_clip(settings, fake_lookup):
     w = MainWindow(settings)
     w.add_links(["https://y/a"])
     wait_for(w.links_ready, 5000)
-    assert {"clip", "signin", "folder"} <= set(w.options_card().visible_options())
+    assert {"clip", "signin", "save_to"} <= set(w.options_card().visible_options())
     w.options.clip.setText("3:00-1:00")
     assert not w.convert_btn.isEnabled()
     w.options.clip.setText("1:00-3:00")
@@ -461,3 +461,31 @@ def test_empty_circle_offers_links(settings, fake_lookup, qapp):
     paste.click()
     wait_for(w.links_ready, 5000)
     assert [lk.url for lk in w.links] == ["https://y/a"]
+
+
+def test_save_to_chosen_folder(settings, tmp_path):
+    from recast.links import default_folder
+    from recast.ui.main_window import MainWindow
+
+    dest = tmp_path / "dest"
+    w = MainWindow(settings)
+    assert w.options.save_to() is None and w.options.links_folder() == default_folder()
+    assert "save_to" in w.options_card().visible_options()  # an app setting: shown for every type
+    settings.setValue("out/folder", str(dest))
+    w = MainWindow(settings)
+    assert w.options.save_to_combo.currentData() == str(dest) and w.options.links_folder() == dest
+    (tmp_path / "in").mkdir()
+    w.add_paths([make_png(tmp_path / "in" / "a.png")])
+    w.set_target("png", "jpg")
+    w.start()
+    wait_for(w.finished, 60000)
+    assert (dest / "a.jpg").exists() and not (tmp_path / "in" / "a.jpg").exists()
+
+
+def test_save_to_back_next_to_original(settings, tmp_path):
+    from recast.ui.main_window import MainWindow
+
+    settings.setValue("out/folder", str(tmp_path / "dest"))
+    w = MainWindow(settings)
+    w.options.save_to_combo.setCurrentIndex(w.options.save_to_combo.findData(""))
+    assert w.options.save_to() is None and settings.value("out/folder") == ""

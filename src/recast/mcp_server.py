@@ -106,8 +106,8 @@ def download(urls: list[str], format: str = "mp3", clip: str | None = None, fold
     """Download posted videos (YouTube, Instagram, TikTok, ...) as "mp3", "m4a", "opus", "mp4", "original", or
     "transcript" (Markdown from the video's subtitles). A playlist link downloads every item.
 
-    `clip` keeps only part, like "1:20-3:45". Files go to `folder`, else the folder chosen in the Recast window
-    (Downloads\\Recast by default). Uses the sign-in chosen in the window, if any."""
+    `clip` keeps only part, like "1:20-3:45". Files go to `folder`, else the "Save to" folder chosen in the
+    Recast window (Downloads\\Recast by default). Uses the sign-in chosen in the window, if any."""
     load_all()
     result: dict = {"converted": [], "failed": [], "skipped": []}
 
@@ -129,7 +129,7 @@ def download(urls: list[str], format: str = "mp3", clip: str | None = None, fold
 
     saved = QSettings("recast", "recast")  # the window's choices
     cookies = saved.value("links/signin", "") or ""
-    out = Path(folder or saved.value("links/folder", "") or default_folder())
+    out = Path(folder or saved.value("out/folder", "") or default_folder())
     found = []
     for u in dict.fromkeys(urls):
         try:

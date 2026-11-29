@@ -101,3 +101,15 @@ def test_variant_target_file_gets_real_extension(tmp_path, clean_registry):
     converter(["pdf"], ["docx-clean"], lane="docling", out="docx")(lambda s, d, o: [])
     (tmp_path / "ds.pdf").write_bytes(b"x")
     assert [j.dst.name for j in plan([tmp_path / "ds.pdf"], {"pdf": "docx-clean"}).jobs] == ["ds.docx"]
+
+
+def test_save_to_a_chosen_folder(tmp_path, routes):
+    from recast.paths import plan_jobs
+
+    (tmp_path / "in" / "proj" / "sub").mkdir(parents=True)
+    (tmp_path / "in" / "a.txt").write_text("x")
+    (tmp_path / "in" / "proj" / "sub" / "b.txt").write_text("x")
+    dest = tmp_path / "dest"
+    p = plan_jobs([tmp_path / "in" / "a.txt", tmp_path / "in" / "proj"], {"txt": "out"}, Options(), dest)
+    assert sorted((j.dst, j.out_root) for j in p.jobs) == [
+        (dest / "a.out", dest), (dest / "proj_converted" / "sub" / "b.out", dest / "proj_converted")]

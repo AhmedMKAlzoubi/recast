@@ -581,7 +581,7 @@ class MainWindow(QWidget):
         return {"save_images": to_md, "verify_tables": to_md and ext == "pdf",
                 "combine": ext in IMAGE_EXTS and target == "pdf", "theme": True,
                 "pages": ext == "pdf" and target in ("md", "docx-clean"), "split": to_md,
-                "clip": ext == "link", "signin": ext == "link", "folder": ext == "link"}
+                "clip": ext == "link", "signin": ext == "link", "save_to": True}
 
     def _options_for_current(self) -> None:
         ext = self.current_type()
@@ -627,7 +627,8 @@ class MainWindow(QWidget):
     # ---------- run ----------
     def start(self) -> None:
         opts = self._options()
-        plan = plan_jobs(self.paths, {e: self.choice[e] for e in self.types if e != "link"}, opts)
+        plan = plan_jobs(self.paths, {e: self.choice[e] for e in self.types if e != "link"}, opts,
+                         self.options.save_to())
         if self.links:
             plan.jobs += plan_links(self.links, self.choice["link"], self.options.links_folder(),
                                     {j.dst for j in plan.jobs})

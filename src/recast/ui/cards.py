@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea,
+    QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QScrollArea,
     QSpinBox, QVBoxLayout, QWidget,
 )
 
@@ -99,6 +99,7 @@ class OptionsCard(Card):
         self.rows["split"], self.boxes["split"] = row, split
         self._link_rows(settings)
         self.app_heading = self.heading("App")
+        self._save_to_row(settings)
         row = QWidget()
         rl = QHBoxLayout(row)
         rl.setContentsMargins(0, 0, 0, 0)
@@ -141,13 +142,6 @@ class OptionsCard(Card):
         self.signin.currentIndexChanged.connect(self._signin_chosen)
         self.rows["signin"] = self._row("Sign in with", self.signin)
         self.box.addWidget(self.rows["signin"])
-        self.folder_btn = QPushButton()
-        self.folder_btn.setProperty("link", True)
-        self.folder_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.folder_btn.clicked.connect(self._pick_folder)
-        self.rows["folder"] = self.folder_btn
-        self.box.addWidget(self.folder_btn)
-        self._show_folder()
 
     def _signin_chosen(self, i: int) -> None:
         value = self.signin.itemData(i)
@@ -165,19 +159,48 @@ class OptionsCard(Card):
         self.settings.setValue("links/signin", value)
         self.changed.emit()
 
+    def _save_to_row(self, settings) -> None:
+        """Where converted files go: next to each original, or one folder chosen once."""
+        self.save_to_combo = QComboBox()
+        self.save_to_combo.setToolTip("Where converted files go. Links go to Downloads\\Recast unless you "
+                                      "choose a folder.")
+        self.save_to_combo.addItem("Next to the original", "")
+        saved = settings.value("out/folder", "") or ""
+        if saved:
+            self.save_to_combo.addItem(Path(saved).name or saved, saved)
+        self.save_to_combo.addItem("Choose a folder…", "?pick")
+        self.save_to_combo.setCurrentIndex(max(self.save_to_combo.findData(saved), 0))
+        self._save_to_at = self.save_to_combo.currentIndex()
+        self.save_to_combo.currentIndexChanged.connect(self._save_to_chosen)
+        self.rows["save_to"] = self._row("Save to", self.save_to_combo)
+        self.box.addWidget(self.rows["save_to"])
+
+    def _save_to_chosen(self, i: int) -> None:
+        combo = self.save_to_combo
+        if combo.itemData(i) == "?pick":
+            path = QFileDialog.getExistingDirectory(self, "Save converted files to", str(self.links_folder()))
+            combo.blockSignals(True)
+            if path:
+                at = combo.findData(path)
+                if at < 0:
+                    combo.insertItem(i, Path(path).name or path, path)
+                    at = i
+                combo.setCurrentIndex(at)
+            else:
+                combo.setCurrentIndex(self._save_to_at)
+            combo.blockSignals(False)
+        self._save_to_at = combo.currentIndex()
+        self.settings.setValue("out/folder", combo.currentData())
+        self.changed.emit()
+
+    def save_to(self) -> Path | None:
+        """The chosen folder, or None for next to the original."""
+        value = self.save_to_combo.currentData()
+        return Path(value) if value else None
+
     def links_folder(self) -> Path:
-        return Path(self.settings.value("links/folder", "") or default_folder())
-
-    def _show_folder(self) -> None:
-        folder = self.links_folder()
-        self.folder_btn.setText(f"Save to: {folder.name}")
-        self.folder_btn.setToolTip(str(folder))
-
-    def _pick_folder(self) -> None:
-        path = QFileDialog.getExistingDirectory(self, "Save links to", str(self.links_folder()))
-        if path:
-            self.settings.setValue("links/folder", path)
-            self._show_folder()
+        """Links have no original to sit next to: the chosen folder, else Downloads\\Recast."""
+        return self.save_to() or default_folder()
 
     def clip_range(self) -> tuple[float, float] | None:
         """The clip field, parsed; raises ValueError if it isn't a range."""
@@ -200,7 +223,7 @@ class OptionsCard(Card):
         """`applies` maps option name -> whether it applies to this type and target."""
         self.title.setText(f"{ext.upper()} → {target}" if ext else "Options")
         for name, row in self.rows.items():
-            row.setVisible(applies.get(name, name == "theme"))
+            row.setVisible(applies.get(name, name in ("theme", "save_to")))
 
     def page_range(self) -> tuple[int, int] | None:
         """The pages field, parsed; raises ValueError if it isn't a range."""
